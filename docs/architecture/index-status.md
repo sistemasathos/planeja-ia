@@ -1,6 +1,6 @@
 # Status da indexação
 
-**Data:** 2026-12-02 (roteiro do worker M2A num PC Windows com túnel)  
+**Data:** 2026-12-02 (roteiro do worker num PC Windows, em worker.sistemasathos.com)  
 **Graphify:** indisponível (nenhum namespace/tool encontrado). Não simulado.
 
 ## Método

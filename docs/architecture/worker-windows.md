@@ -1,27 +1,29 @@
-# Worker M2A em um PC Windows
+# Worker em um PC Windows
 
-Um computador Windows fica ligado o tempo todo e roda o `vps-worker`. Um túnel da Cloudflare entrega um endereço HTTPS fixo. As outras pessoas não instalam nada: abrem o site de qualquer lugar. O navegador fala com o Supabase. Quando a ação é do portal M2A, a edge `m2a-proxy` chama esse endereço, e o pedido chega neste PC.
+Um computador Windows fica ligado o tempo todo e roda o `vps-worker`. Um túnel da Cloudflare entrega um endereço HTTPS fixo, `worker.sistemasathos.com`. As outras pessoas não instalam nada: abrem o site de qualquer lugar. O navegador fala com o Supabase. Quando a ação é do portal, a função no Supabase chama esse endereço, e o pedido chega neste PC.
 
 Login, Acompanhamento, processos e contratos não passam por este PC. Só sync, envio, documentos e IRP.
 
 Não é preciso IP fixo nem abrir porta no roteador. O túnel sai de dentro da rede. O código do worker não muda.
 
-O que derruba o M2A para todo mundo: o PC dormir, reiniciar sem os programas subirem, a internet cair, ou o segredo do worker ficar diferente do segredo do Supabase. O restante do sistema continua no ar.
+O que derruba o portal para todo mundo: o PC dormir, reiniciar sem os programas subirem, a internet cair, ou o segredo do worker ficar diferente do segredo do Supabase. O restante do sistema continua no ar.
 
 Não desligue a VPS antiga até um envio real funcionar por este caminho.
 
 ## O que separar antes de começar
 
 - O arquivo `vps-worker/.env` já iniciado no Mac. Leve numa pendrive. Não envie por e-mail e não faça commit. Ele tem usuário, senha do portal e o `SHARED_SECRET`.
-- Uma conta Cloudflare e um domínio nessa conta. Sem domínio o endereço muda cada vez que o túnel reinicia, e o Supabase deixa de achar o worker.
+- A conta Cloudflare em que o domínio `sistemasathos.com` está ativo, com os nameservers da Cloudflare. Sem isso o endereço muda cada vez que o túnel reinicia, e o Supabase deixa de achar o worker.
 - O repositório `https://github.com/sistemasathos/planeja-ia.git`. Se for privado, entre no GitHub neste Windows antes de clonar.
 
 No `.env`, estes valores precisam ficar assim:
 
-- `M2A_BASE_URL`: o endereço do portal de vocês.
-- `M2A_USERNAME` e `M2A_PASSWORD`: a conta de serviço do portal.
+- O endereço do portal, na variável de URL.
+- Usuário e senha da conta de serviço do portal.
 - `SHARED_SECRET`: o valor que já está no arquivo. Não gere outro, senão o Supabase e o PC ficam diferentes.
 - `HOST=127.0.0.1` e `PORT=8080`. O worker não fica exposto na rede. Só o túnel fala com ele.
+
+O nome público é `worker.sistemasathos.com`. Não use o nome do portal nesse endereço.
 
 ## 1. Impedir o sono
 
@@ -81,11 +83,11 @@ Noutra janela:
 curl http://127.0.0.1:8080/health
 ```
 
-A resposta traz `"ok":true`. Se o Node recusar por variável ausente, o `.env` está incompleto. Se o health responder e o log mostrar falha de login no M2A, usuário ou senha do portal estão errados. Pare o teste com Ctrl+C só depois do health ok. No passo 6 ele volta a subir sozinho.
+A resposta traz `"ok":true`. Se o Node recusar por variável ausente, o `.env` está incompleto. Se o health responder e o log mostrar falha de login no portal, usuário ou senha estão errados. Pare o teste com Ctrl+C só depois do health ok. No passo 6 ele volta a subir sozinho.
 
 ## 4. Criar o túnel
 
-No navegador, entre em https://dash.cloudflare.com e confirme que o domínio está nessa conta, com os nameservers da Cloudflare.
+No navegador, entre em https://dash.cloudflare.com e confirme que `sistemasathos.com` está nessa conta.
 
 No PowerShell:
 
@@ -93,22 +95,22 @@ No PowerShell:
 cloudflared tunnel login
 ```
 
-Abre uma página. Escolha o domínio e autorize. Isso grava um certificado em `C:\Users\SEU_USUARIO\.cloudflared\`.
+Abre uma página. Escolha `sistemasathos.com` e autorize. Isso grava um certificado em `C:\Users\SEU_USUARIO\.cloudflared\`.
 
 ```powershell
-cloudflared tunnel create planeja-m2a
+cloudflared tunnel create planeja-worker
 ```
 
 O comando imprime um UUID e grava `C:\Users\SEU_USUARIO\.cloudflared\<UUID>.json`. Anote o UUID.
 
-Crie `C:\Users\SEU_USUARIO\.cloudflared\config.yml` com o UUID e o nome que você escolheu. Exemplo, se o nome for `m2a.seudominio.com.br`:
+Crie `C:\Users\SEU_USUARIO\.cloudflared\config.yml`:
 
 ```yaml
 tunnel: COLE-O-UUID
 credentials-file: C:\Users\SEU_USUARIO\.cloudflared\COLE-O-UUID.json
 
 ingress:
-  - hostname: m2a.seudominio.com.br
+  - hostname: worker.sistemasathos.com
     service: http://127.0.0.1:8080
   - service: http_status:404
 ```
@@ -118,21 +120,21 @@ A última linha é obrigatória. O arquivo usa espaços, não tab.
 Publique o nome:
 
 ```powershell
-cloudflared tunnel route dns planeja-m2a m2a.seudominio.com.br
+cloudflared tunnel route dns planeja-worker worker.sistemasathos.com
 ```
 
-Isso cria o registro DNS na Cloudflare. Não crie outro registro A para o mesmo nome.
+Isso cria o registro DNS na Cloudflare. Não crie outro registro A para `worker`.
 
 Prove, com o `node src/server.js` ainda rodando:
 
 ```powershell
-cloudflared tunnel --config C:\Users\SEU_USUARIO\.cloudflared\config.yml run planeja-m2a
+cloudflared tunnel --config C:\Users\SEU_USUARIO\.cloudflared\config.yml run planeja-worker
 ```
 
 De outro computador, ou do celular fora do Wi-Fi:
 
 ```text
-https://m2a.seudominio.com.br/health
+https://worker.sistemasathos.com/health
 ```
 
 Tem de responder `ok`. Pare esse `cloudflared` de teste com Ctrl+C. O serviço do passo 5 assume o lugar.
@@ -165,24 +167,24 @@ cd /d C:\planeja\vps-worker
 
 Se o `where.exe node` mostrar outro caminho, use esse caminho no `.cmd`.
 
-No PowerShell como administrador, a tarefa sobe na inicialização e reinicia se cair:
+No PowerShell como administrador, a tarefa sobe na inicialização:
 
 ```powershell
-schtasks /Create /TN "PlanejaM2AWorker" /SC ONSTART /RL HIGHEST /F /TR "C:\planeja\vps-worker\start-worker.cmd"
-schtasks /Run /TN "PlanejaM2AWorker"
+schtasks /Create /TN "PlanejaWorker" /SC ONSTART /RL HIGHEST /F /TR "C:\planeja\vps-worker\start-worker.cmd"
+schtasks /Run /TN "PlanejaWorker"
 ```
 
-Espere uns segundos e repita o health local e o health do endereço público. Os dois respondem `ok` sem nenhuma janela aberta.
+Espere uns segundos e repita o health local e o `https://worker.sistemasathos.com/health`. Os dois respondem `ok` sem nenhuma janela aberta.
 
-Reinicie o Windows uma vez. Espere dois minutos, sem entrar na sessão se quiser provar o boot, e chame de novo `https://m2a.seudominio.com.br/health`. Se não responder, entre na máquina e leia `C:\planeja\vps-worker\worker.log`.
+Reinicie o Windows uma vez. Espere dois minutos e chame de novo o health público. Se não responder, entre na máquina e leia `C:\planeja\vps-worker\worker.log`.
 
 ## 7. Apontar o Supabase
 
-No Mac, onde a CLI já está autenticada, use o mesmo `SHARED_SECRET` do `.env` do Windows:
+No Mac, onde a CLI já está autenticada, use o mesmo `SHARED_SECRET` do `.env` do Windows. O nome das variáveis no Supabase é o que o projeto já espera. A URL é a deste domínio:
 
 ```bash
 supabase secrets set \
-  M2A_WORKER_URL=https://m2a.seudominio.com.br \
+  M2A_WORKER_URL=https://worker.sistemasathos.com \
   M2A_WORKER_SHARED_SECRET=o-valor-do-env
 ```
 
@@ -193,7 +195,7 @@ Abra o site, faça um sync de processo ou um envio pequeno e confira o `worker.l
 ## Quando algo falhar
 
 - Health local falha e o público também: o Node não está no ar. Leia `worker.log`. Variável ausente ou senha do portal são as causas comuns.
-- Health local ok e o público falha: o túnel. `Get-Service Cloudflared` e o registro DNS do passo 4.
-- `401 bad_signature`: o segredo do `.env` e o `M2A_WORKER_SHARED_SECRET` do Supabase estão diferentes.
-- Login do portal falha no log: usuário, senha ou `M2A_BASE_URL`.
+- Health local ok e o público falha: o túnel. `Get-Service Cloudflared` e o registro DNS de `worker.sistemasathos.com`.
+- `401 bad_signature`: o segredo do `.env` e o segredo do Supabase estão diferentes.
+- Login do portal falha no log: usuário, senha ou o endereço do portal no `.env`.
 - Funciona até o PC dormir: volte ao passo 1. A tomada sozinha não impede a suspensão.
