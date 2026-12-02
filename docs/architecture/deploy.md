@@ -194,8 +194,6 @@ node src/server.js     # ou Docker: docker compose up -d
 
 Expor HTTPS (nginx/Caddy) e usar essa URL em `M2A_WORKER_URL`.
 
-Para rodar o mesmo worker num PC Windows ligado o dia inteiro, com túnel Cloudflare em `worker.sistemasathos.com`, siga [worker-windows.md](worker-windows.md).
-
 ---
 
 ## Parte D — “Banco no Git” (o que faz sentido)
