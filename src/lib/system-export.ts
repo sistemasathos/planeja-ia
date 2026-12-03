@@ -13,9 +13,13 @@ type ProjectFileManifestEntry = {
 type TableBackup = { rows?: unknown[]; count?: number; error?: string };
 
 type ExportManifest = {
+  product?: string;
+  file_content_included?: boolean;
   table_groups: string[];
   table_groups_detail: Record<string, string[]>;
   restore_order: string[];
+  excluded_tables?: Array<{ table: string; reason: string }>;
+  storage_excluded?: Array<{ bucket: string; reason: string }>;
   storage_buckets: string[];
 };
 
@@ -34,9 +38,12 @@ const PROJECT_FILES = __PROJECT_FILE_MANIFEST__ as ProjectFileManifestEntry[];
 const PRIORITY_ORDER = [
   "base",
   "processos",
+  "irp",
   "contratos",
   "importacao",
   "m2a",
+  "tarefas",
+  "arquivos",
   "logs",
 ] as const;
 
@@ -123,6 +130,7 @@ function createReport(
     warnings: string[];
   },
   storageStats: { bucket: string; files: number; bytes: number; errors: number }[],
+  manifest: ExportManifest,
 ) {
   const totalBytes = PROJECT_FILES.reduce((sum, file) => sum + file.size, 0);
   const tableLines = Object.entries(database.tables).map(([name, table]) => {
@@ -134,8 +142,20 @@ function createReport(
       `- ${s.bucket}: ${s.files} arquivo(s), ${s.bytes} bytes${s.errors ? `, ${s.errors} erro(s)` : ""}`,
   );
 
-  return `RELATÓRIO DE EXPORTAÇÃO DO SISTEMA
+  const excluded = (manifest.excluded_tables ?? [])
+    .map((item) => `- ${item.table}: ${item.reason}`)
+    .join("\n");
+  const storageExcluded = (manifest.storage_excluded ?? [])
+    .map((item) => `- ${item.bucket}: ${item.reason}`)
+    .join("\n");
+  const incomplete = database.warnings.length > 0;
 
+  return `EXPORTAÇÃO ADMINISTRATIVA
+
+Produto: ${manifest.product ?? "exportacao_administrativa"}
+Pacote de tabelas administrativas.
+Conteúdo dos arquivos: ${manifest.file_content_included ? "incluído" : "fora deste pacote"}
+Estado: ${incomplete ? "incompleto" : "tabelas solicitadas exportadas"}
 Gerado em: ${new Date().toISOString()}
 Versão: ${__APP_VERSION__}
 Arquivos do projeto: ${PROJECT_FILES.length} (${totalBytes} bytes)
@@ -145,6 +165,12 @@ ${tableLines.join("\n") || "Sem tabelas."}
 
 Storage:
 ${storageLines.join("\n") || "Sem buckets."}
+
+Tabelas deixadas de fora:
+${excluded || "Nenhuma."}
+
+Buckets sem conteúdo neste pacote:
+${storageExcluded || "Nenhum."}
 
 Avisos:
 ${database.warnings.length ? database.warnings.map((w) => `- ${w}`).join("\n") : "Nenhum."}
@@ -272,7 +298,7 @@ export async function exportFullSystem(onProgress?: ExportProgress) {
   onProgress?.("Montando ZIP", stepIndex, totalSteps);
   zip.file(
     "RELATORIO_EXPORTACAO.txt",
-    createReport({ tables, warnings }, storageStats),
+    createReport({ tables, warnings }, storageStats, manifest),
   );
   zip.file("README-EXECUTAR-EM-IDE.txt", createReadme());
   zip.file("tools/sync-database-from-backup.mjs", createRestoreScript());
@@ -282,7 +308,7 @@ export async function exportFullSystem(onProgress?: ExportProgress) {
   saveAs(blob, filename);
 
   await logAudit({
-    action: "system_full_export",
+    action: "system_admin_export",
     entityType: "system",
     payload: {
       files: PROJECT_FILES.length,
@@ -298,5 +324,6 @@ export async function exportFullSystem(onProgress?: ExportProgress) {
     databaseIncluded: Object.keys(tables).length > 0,
     storageStats,
     warnings,
+    incomplete: warnings.length > 0,
   };
 }

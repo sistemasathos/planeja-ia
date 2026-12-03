@@ -105,7 +105,7 @@ function Page() {
   return (
     <AppShell
       title="Auditoria"
-      subtitle="Ações realizadas no sistema (somente gestores e administradores)"
+      subtitle="As 200 ações mais recentes. Gestores e administradores. A lista não é o histórico completo."
     >
       <DataTable<AuditRow>
         data={data ?? []}

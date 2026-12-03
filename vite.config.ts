@@ -75,7 +75,11 @@ function collectProjectFiles(dir: string): ProjectFileManifestEntry[] {
   return entries.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-const projectFileManifest = collectProjectFiles(projectRoot);
+// O pacote do navegador não leva o repositório. A exportação do banco segue
+// pela função system-export. collectProjectFiles permanece só para não
+// reintroduzir a varredura sem uma allowlist explícita.
+const projectFileManifest: ProjectFileManifestEntry[] = [];
+void collectProjectFiles;
 
 // Domínio próprio na raiz: VITE_BASE_PATH=/ no CI. Em project site sem domínio, use /planeja-ia/.
 const base = process.env.VITE_BASE_PATH || "/";

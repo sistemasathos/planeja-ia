@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import inventory from "./inventory.json" with { type: "json" };
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,55 +8,9 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// Grupos por prioridade — pequenos o suficiente para caber em uma execução
-// (evita 504). O cliente chama um grupo por vez e monta o ZIP localmente.
-const TABLE_GROUPS: Record<string, string[]> = {
-  base: [
-    "profiles",
-    "user_roles",
-    "secretarias",
-    "profile_secretarias",
-    "secretaria_contatos",
-    "fornecedores_prepostos",
-    "numeracao",
-    "m2a_unidades_gestoras",
-    "m2a_servidores",
-    "m2a_servidor_unidade",
-  ],
-  processos: ["processos"],
-  contratos: [
-    "contratos",
-    "contrato_itens",
-    "contrato_item_dotacoes",
-    "contrato_atores",
-    "contrato_documentos",
-  ],
-  m2a: [
-    "m2a_atas",
-    "m2a_itens",
-    "m2a_contratos_snapshot",
-    "m2a_envio_preferencias",
-  ],
-  tarefas: [
-    "tarefa_etapas",
-    "tarefa_campos",
-    "tarefas",
-    "tarefa_secretarias",
-    "tarefa_anexos",
-    "tarefa_documentos",
-    "tarefa_fases",
-    "tarefa_contratos",
-    "tarefa_eventos",
-  ],
-};
-
-const RESTORE_ORDER = [
-  ...TABLE_GROUPS.base,
-  ...TABLE_GROUPS.processos,
-  ...TABLE_GROUPS.contratos,
-  ...TABLE_GROUPS.m2a,
-  ...TABLE_GROUPS.tarefas,
-];
+// Inventário único em inventory.json. O cliente pede um grupo por vez.
+const TABLE_GROUPS = inventory.groups as Record<string, string[]>;
+const RESTORE_ORDER = inventory.group_order.flatMap((group) => TABLE_GROUPS[group]);
 
 // Buckets ignorados na exportação (histórico/anexos pesados que não precisam
 // vir no pacote do sistema).
@@ -320,9 +275,13 @@ Deno.serve(async (req) => {
       .filter((b) => b.name !== BACKUP_BUCKET && !SKIP_BUCKETS.has(b.name))
       .map((b) => b.name);
     return json({
-      table_groups: Object.keys(TABLE_GROUPS),
+      product: inventory.product,
+      file_content_included: inventory.file_content_included,
+      table_groups: inventory.group_order,
       table_groups_detail: TABLE_GROUPS,
       restore_order: RESTORE_ORDER,
+      excluded_tables: inventory.excluded,
+      storage_excluded: inventory.storage_excluded,
       storage_buckets,
     });
   }

@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test:pauta": "npx ts-node scripts/test-pauta-export.ts",
+    "test:export-inventory": "node scripts/test-export-inventory.mjs",
     "import:db": "node tools/import-database.mjs --ensure-auth-users",
     "import:db:dry": "node tools/import-database.mjs --dry-run",
     "import:db:groups": "node tools/import-database.mjs --groups"

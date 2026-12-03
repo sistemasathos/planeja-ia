@@ -57,7 +57,7 @@ flowchart TB
 5. **Atas:** `lib/m2a/atas.ts` → proxy → rotas `/atas/...`.
 6. **Criação processo IRP:** `lib/m2a/srp.ts`, `comum.ts` → proxy → `/processos/srp/criar`, `/processos/comum/criar`.
 
-**Autenticação proxy → worker:** Edge assina corpo com secret compartilhado; worker valida em `authPlugin` (`X-Signature`, `X-Timestamp`).
+**Autenticação proxy → worker:** Edge assina o corpo com o segredo compartilhado (`${timestamp}.${rawBody}`). O worker valida no contexto pai das rotas (`hmacPreHandler`). Sem assinatura, a rota privada responde 401. `GET /health` não exige assinatura.
 
 ## TanStack Query
 
@@ -75,9 +75,9 @@ flowchart TB
 
 | Function | Depende de |
 |----------|------------|
-| `m2a-proxy` | Supabase JWT, env VPS URL + HMAC secret |
+| `m2a-proxy` | Supabase JWT, papel admin/gestor/operador, lista fechada de caminhos, HMAC v1 |
 | `trusted-device` | `trusted_devices`, Auth admin API |
-| `system-export` | Service role, grupos em `TABLE_GROUPS` |
+| `system-export` | Service role, inventário em `inventory.json` |
 
 ## VPS worker — mapa rota → módulo
 
