@@ -11,15 +11,16 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-export-inventory.mjs && node --test scripts/security-baseline.test.mjs scripts/project-manifest.test.ts",
+    "test": "node scripts/test-export-inventory.mjs && node --test scripts/security-baseline.test.mjs scripts/project-manifest.test.ts scripts/audit-payload.test.ts scripts/backup-export.test.mjs scripts/import-safety.test.mjs scripts/diagnostico-dominio.test.mjs scripts/dominio-orcamentario.test.mjs",
     "test:bundle": "node scripts/check-dist-leak.mjs",
     "test:worker": "npm --prefix vps-worker test",
     "format": "prettier --write .",
     "test:pauta": "npx ts-node scripts/test-pauta-export.ts",
     "test:export-inventory": "node scripts/test-export-inventory.mjs",
-    "import:db": "node tools/import-database.mjs --ensure-auth-users",
+    "import:db": "node tools/import-database.mjs",
     "import:db:dry": "node tools/import-database.mjs --dry-run",
-    "import:db:groups": "node tools/import-database.mjs --groups"
+    "import:db:groups": "node tools/import-database.mjs --groups",
+    "import:db:apply": "node tools/import-database.mjs --apply"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

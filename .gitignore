@@ -15,12 +15,16 @@ dist
 .env.*
 !.env.example
 
+# Nonce e idempotência do worker, só na máquina que executa o processo
+vps-worker/data/
+
 # Cache local da CLI Supabase
 supabase/.temp/
 
 # Backups operacionais (PII / volume — restaurar via tools/ localmente)
 database/database-backup.json
 database/groups/
+database/import-checkpoint.json
 dist-ssr
 .output
 .vinxi

@@ -33,7 +33,7 @@ import {
   useServidores,
   useUnidadesGestoras,
 } from "@/hooks/useM2ACatalog";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 
 type ServidorForm = {
   id_local?: string;
@@ -158,10 +158,11 @@ export function ServidoresCatalogPage({
       .eq("id_local", target.id_local);
     if (error) return notify.error(error.message);
 
-    await logAudit({
+    await logAuditOuAvisa({
       action: "delete",
       entityType: `m2a_${cargo.toLowerCase()}`,
-      entityId: target.m2a_id,
+      entityId: target.id_local,
+      payload: { m2a_id: target.m2a_id },
     });
 
     notify.success(`${singularLabel} removido.`);
@@ -178,23 +179,22 @@ export function ServidoresCatalogPage({
     const ids = Array.from(selected);
     if (ids.length === 0) return;
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("m2a_servidores")
       .delete()
-      .in("id_local", ids);
+      .in("id_local", ids)
+      .select("id_local");
     if (error) return notify.error(error.message);
+    const gravados = (data ?? []).map((row) => row.id_local);
+    if (gravados.length === 0) return notify.error("Nenhum registro foi removido.");
 
-    await Promise.all(
-      ids.map((id) =>
-        logAudit({
-          action: "delete",
-          entityType: `m2a_${cargo.toLowerCase()}`,
-          entityId: id,
-        }),
-      ),
-    );
+    await logAuditOuAvisa({
+      action: "delete",
+      entityType: `m2a_${cargo.toLowerCase()}`,
+      payload: { ids: gravados },
+    });
 
-    notify.success(`${ids.length} registro(s) removido(s).`);
+    notify.success(`${gravados.length} registro(s) removido(s).`);
     setSelected(new Set());
     setBulkOpen(false);
     invalidateCatalog();

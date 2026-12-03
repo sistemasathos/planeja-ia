@@ -9,6 +9,7 @@ import {
   saldosPorSecretaria,
   invalidateSaldoAtaCache,
 } from "../m2a/atas-saldos-por-secretaria.js";
+import { openIdempotency, settleIdempotency } from "../idempotency.js";
 
 function validarAtaId(ataId, reply) {
   if (!/^\d+$/.test(String(ataId))) {
@@ -75,6 +76,11 @@ export async function atasRoutes(app) {
     if (!data || !Array.isArray(alvos) || alvos.length === 0) {
       return reply.code(400).send({ error: "data e alvos[] obrigatórios" });
     }
+    const gate = await openIdempotency(req, reply);
+    if (gate.mode === "handled") return;
+    if (gate.mode === "replay") {
+      return reply.code(gate.record.status || 200).send({ ...(gate.record.data ?? {}), replayed: true });
+    }
     try {
       const result = await garantirParticipantes({
         ataId,
@@ -83,8 +89,10 @@ export async function atasRoutes(app) {
         ugsDisponiveis: ugsDisponiveis || [],
       });
       invalidateSaldoAtaCache(ataId);
+      await settleIdempotency(gate, { kind: "json", status: 200, data: result });
       return result;
     } catch (err) {
+      await settleIdempotency(gate, null);
       return reply.code(500).send({ error: err.message });
     }
   });

@@ -6,7 +6,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizeText } from "@/lib/utils/normalize";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { notify } from "@/lib/notify";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -114,15 +114,21 @@ function Page() {
           .from("fornecedores_prepostos")
           .update(payload)
           .eq("id", editing.id)
-      : await supabase.from("fornecedores_prepostos").insert(payload);
+          .select("id")
+          .single()
+      : await supabase.from("fornecedores_prepostos").insert(payload).select("id").single();
 
     if (result.error) return notify.error(result.error.message);
 
-    await logAudit({
+    await logAuditOuAvisa({
       action: editing.id ? "update" : "insert",
       entityType: "fornecedor_preposto",
-      entityId: editing.id ?? null,
-      payload,
+      entityId: result.data.id,
+      payload: {
+        fornecedor_nome: payload.fornecedor_nome,
+        preposto_nome: payload.preposto_nome,
+        ativo: payload.ativo,
+      },
     });
 
     notify.success("Cadastro salvo.");
@@ -138,7 +144,7 @@ function Page() {
       .eq("id", row.id);
     if (error) return notify.error(error.message);
 
-    await logAudit({
+    await logAuditOuAvisa({
       action: "delete",
       entityType: "fornecedor_preposto",
       entityId: row.id,
@@ -162,21 +168,20 @@ function Page() {
   async function removeSelected() {
     const ids = Array.from(selected);
     if (ids.length === 0) return;
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("fornecedores_prepostos")
       .delete()
-      .in("id", ids);
+      .in("id", ids)
+      .select("id");
     if (error) return notify.error(error.message);
-    await Promise.all(
-      ids.map((id) =>
-        logAudit({
-          action: "delete",
-          entityType: "fornecedor_preposto",
-          entityId: id,
-        }),
-      ),
-    );
-    notify.success(`${ids.length} cadastro(s) removido(s).`);
+    const gravados = (data ?? []).map((row) => row.id);
+    if (gravados.length === 0) return notify.error("Nenhum cadastro foi removido.");
+    await logAuditOuAvisa({
+      action: "delete",
+      entityType: "fornecedor_preposto",
+      payload: { ids: gravados },
+    });
+    notify.success(`${gravados.length} cadastro(s) removido(s).`);
     if (editing.id && selected.has(editing.id)) setEditing(emptyRow());
     setSelected(new Set());
     setBulkOpen(false);

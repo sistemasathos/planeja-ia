@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { extractM2AProcessoId } from "@/lib/m2a";
 import { anoFromNumero, type Processo } from "../lib";
 
@@ -41,7 +41,7 @@ export function useProcessoForm(processoId: string, processo: Processo | null | 
       .update(payload)
       .eq("id", processoId);
     if (error) return notify.error(error.message);
-    await logAudit({
+    await logAuditOuAvisa({
       action: "update",
       entityType: "processo",
       entityId: processoId,
@@ -59,7 +59,7 @@ export function useProcessoForm(processoId: string, processo: Processo | null | 
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", processoId);
     if (error) return notify.error(error.message);
-    await logAudit({
+    await logAuditOuAvisa({
       action: "delete",
       entityType: "processo",
       entityId: processoId,

@@ -17,7 +17,7 @@ import {
 } from"@/components/ui/alert-dialog";
 import { Archive, Download, FileText, Trash2 } from"lucide-react";
 import { notify } from"@/lib/notify";
-import { logAudit } from"@/lib/audit";
+import { logAuditOuAvisa } from"@/lib/audit";
 import {
  type M2ABulkDownloadDocumento,
  type M2ADocumentoGerado,
@@ -271,7 +271,7 @@ export function DocumentosEditor({
  .delete()
  .eq("id", d.id);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"delete",
  entityType:"contrato_documento",
  entityId: d.id,

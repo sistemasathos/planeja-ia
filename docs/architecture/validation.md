@@ -10,7 +10,7 @@ bun run test:worker
 bun run build
 ```
 
-`bun run test` cobre a fixture sintética, a policy de `audit_logs`, a ordem do inventário e o manifesto embutido no navegador. `bun run test:bundle`, depois do build, procura no `dist/` planilha, backup e segredo. `bun run test:worker` cobre HMAC, rota sem assinatura e URL de download. O teste do worker grava credenciais sintéticas no processo antes de carregar o código.
+`bun run test` cobre a fixture sintética, o contrato da auditoria, a redação do payload, a ordem do inventário, a listagem de storage, o checksum do backup, o plano do importador, o manifesto embutido no navegador, a leitura exclusiva de `scripts/diagnostico-dominio.sql` e o filtro de secretaria por nome em `scripts/dominio-orcamentario.test.mjs`. Esse teste não abre banco. `bun run test:bundle`, depois do build, procura no `dist/` planilha, backup e segredo. `bun run test:worker` cobre HMAC, rota sem assinatura, URL de download, nonce persistente, idempotência e o catálogo do `m2a-proxy`. O teste do worker grava credenciais sintéticas no processo antes de carregar o código, usa um diretório temporário para o registro e não abre conexão para os destinos recusados.
 
 `CONTRATO GENEROS - BOM JESUS 2.xlsx` está rastreado na raiz, com 26140 bytes. O nome indica planilha operacional, não fixture de teste. O conteúdo não foi aberto. Ela permanece no Git até decisão do responsável e não entra no manifesto.
 

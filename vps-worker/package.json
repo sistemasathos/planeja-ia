@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test test/auth-scope.test.js"
+    "test": "node --experimental-strip-types --test test/auth-scope.test.js test/hmac-contract.test.js test/replay-store.test.js test/proxy-catalog.test.js test/safe-url.test.js test/portal-status.test.js"
   },
   "dependencies": {
     "archiver": "^7.0.1",

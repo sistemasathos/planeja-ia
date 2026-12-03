@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useProgress } from "@/contexts/ProgressContext";
 import { useM2AConnection } from "@/contexts/M2AConnectionProvider";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import {
   criarProcessoComumM2A,
   criarProcessoSrpM2A,
@@ -329,7 +329,7 @@ export function useEnviarProcessoM2A({
                 m2a_envio_completed_at: new Date().toISOString(),
               })
               .eq("id", jobId);
-            await logAudit({
+            await logAuditOuAvisa({
               action: "m2a_process_create",
               entityType: "irp_job",
               entityId: jobId,

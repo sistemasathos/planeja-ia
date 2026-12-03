@@ -18,7 +18,7 @@ Consultar o índice antes de vasculhar o repositório.
 |-------|------|
 | Lista `/contratos` | `src/routes/_authenticated.contratos.tsx` |
 | Sincronizar, alterar em lote | `src/features/contratos/useLoteContratos.ts` |
-| Filtro por secretaria (uma opção por sigla) | `agruparSecretarias` em `src/features/perfil/lib.ts` |
+| Filtro por secretaria (nome, sem sigla e sem dotação) | `mesclarFiltroPorNome` em `src/features/perfil/lib.ts`; cadastro manual segue `agruparSecretarias` |
 | Exportar PDF e XLSX | `src/components/contratos/ContractReportGenerator.tsx` |
 | Planilha da pauta | `src/components/contratos/PautaConsolidadaExporter.tsx` |
 | Ficha: enviar ao portal | `src/features/contrato-detalhe/hooks/useEnviarContratoM2A.ts` → `sendToM2A` → `POST /contratos/processar` |

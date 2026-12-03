@@ -42,8 +42,17 @@ type AuditRow = {
   created_at: string;
   action: string;
   entity_type: string;
+  entity_id: string | null;
   request_payload: unknown;
+  profiles: { nome: string } | { nome: string }[] | null;
 };
+
+function nomeDoAtor(row: AuditRow): string {
+  const perfil = row.profiles;
+  if (!perfil) return "—";
+  const nome = Array.isArray(perfil) ? perfil[0]?.nome : perfil.nome;
+  return nome || "—";
+}
 
 function Page() {
   const { data, isLoading } = useQuery({
@@ -52,7 +61,7 @@ function Page() {
       ((
         await supabase
           .from("audit_logs")
-          .select("id, created_at, action, entity_type, request_payload")
+          .select("id, created_at, action, entity_type, entity_id, request_payload, profiles!audit_logs_actor_id_fkey(nome)")
           .order("created_at", { ascending: false })
           .limit(200)
       ).data ?? []) as unknown as AuditRow[],
@@ -70,6 +79,14 @@ function Page() {
           {formatDateTimeBR(r.created_at)}
         </span>
       ),
+    },
+    {
+      id: "autor",
+      header: "Autor",
+      width: "w-40",
+      sortable: true,
+      sortAccessor: (r) => nomeDoAtor(r),
+      cell: (r) => <span className="text-xs">{nomeDoAtor(r)}</span>,
     },
     {
       id: "acao",

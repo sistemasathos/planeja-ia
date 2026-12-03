@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 
 export function useDeleteContratos(
   processoId: string,
@@ -10,19 +10,28 @@ export function useDeleteContratos(
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: string[]) => {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("contratos")
         .update({ deleted_at: new Date().toISOString() })
-        .in("id", ids);
+        .in("id", ids)
+        .select("id");
       if (error) throw error;
-      await logAudit({
-        action: "delete",
-        entityType: "contrato",
-        payload: { ids, processo_id: processoId },
-      });
+      const gravados = (data ?? []).map((row) => row.id);
+      if (gravados.length > 0) {
+        await logAuditOuAvisa({
+          action: "delete",
+          entityType: "contrato",
+          payload: { ids: gravados, processo_id: processoId },
+        });
+      }
+      return gravados;
     },
-    onSuccess: (_d, ids) => {
-      notify.success(`${ids.length} contrato(s) excluído(s)`);
+    onSuccess: (gravados) => {
+      if (gravados.length === 0) {
+        notify.error("Nenhum contrato foi excluído.");
+      } else {
+        notify.success(`${gravados.length} contrato(s) excluído(s)`);
+      }
       onSuccess?.();
       qc.invalidateQueries({ queryKey: ["processo-detail", processoId] });
       qc.invalidateQueries({ queryKey: ["contratos"] });

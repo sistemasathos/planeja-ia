@@ -13,7 +13,7 @@ import {
   parseContratoXlsx,
   type AllowedRefs,
 } from "@/lib/contratoImport";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import {
   compactNumber,
   countPreviewContractsWithAta,
@@ -543,7 +543,7 @@ export function useImportarPlanilha(options: {
         console.log("[m2a-import] dotações inseridas:", dotInsert.length);
         console.groupEnd();
 
-        await logAudit({
+        await logAuditOuAvisa({
           action: "contrato_import",
           entityType: "contrato_import_job",
           entityId: jobRow.id,

@@ -57,7 +57,7 @@ flowchart TB
 5. **Atas:** `lib/m2a/atas.ts` → proxy → rotas `/atas/...`.
 6. **Criação processo IRP:** `lib/m2a/srp.ts`, `comum.ts` → proxy → `/processos/srp/criar`, `/processos/comum/criar`.
 
-**Autenticação proxy → worker:** Edge assina o corpo com o segredo compartilhado (`${timestamp}.${rawBody}`). O worker valida no contexto pai das rotas (`hmacPreHandler`). Sem assinatura, a rota privada responde 401. `GET /health` não exige assinatura.
+**Autenticação proxy → worker:** A função assina HMAC v1 com chave `current`, método, caminho, consulta e hash do corpo. O contrato está em `docs/security/worker-hmac-v1.md`. O worker ainda aceita o formato antigo só com o corpo. Sem assinatura, a rota privada responde 401. `GET /health` não exige assinatura. O proxy só encaminha as operações de `docs/security/m2a-proxy-catalog.md`. Nas criações de processo, no envio de contrato e em `participantes/garantir`, a função envia `Idempotency-Key`: a chave recebida do cliente ou, na ausência, o hash do método, do caminho e do corpo. O nonce da assinatura continua sendo outro valor, novo a cada pedido. O registro está em `docs/security/worker-replay.md`.
 
 ## TanStack Query
 
@@ -75,7 +75,7 @@ flowchart TB
 
 | Function | Depende de |
 |----------|------------|
-| `m2a-proxy` | Supabase JWT, papel admin/gestor/operador, lista fechada de caminhos, HMAC v1 |
+| `m2a-proxy` | Supabase JWT, papel admin/gestor/operador em cada operação do catálogo, HMAC v1 |
 | `trusted-device` | `trusted_devices`, Auth admin API |
 | `system-export` | Service role, inventário em `inventory.json` |
 
@@ -112,4 +112,4 @@ flowchart TB
 
 ## `database/` backups
 
-Não participam do bundle. Consumidos por `tools/sync-database-from-backup.mjs` e edge `system-export` (grupos espelham `database/groups/*.json`).
+Não participam do bundle. `tools/import-database.mjs` e a função `system-export` usam a ordem de `supabase/functions/system-export/inventory.json`. `tools/sync-database-from-backup.mjs` permanece no repositório e termina sem gravar.

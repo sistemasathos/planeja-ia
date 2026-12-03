@@ -4,7 +4,7 @@ import * as FileSaver from "file-saver";
 import { supabase } from "@/integrations/supabase/client";
 import { useProgress } from "@/contexts/ProgressContext";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { gerarPlanilhaSecretaria, type AnaliseIRP } from "@/lib/irp";
 import type { AppFile, ResultadoSalvoIRP } from "../lib";
 
@@ -98,7 +98,7 @@ export function useIrpDownloads({
       const out = await zip.generateAsync({ type: "blob" });
       saveAs(out, `IRP_${new Date().toISOString().slice(0, 10)}.zip`);
       if (jobId) {
-        await logAudit({
+        await logAuditOuAvisa({
           action: "irp_export_zip",
           entityType: "irp_job",
           entityId: jobId,

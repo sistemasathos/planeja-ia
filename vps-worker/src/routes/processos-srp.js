@@ -2,6 +2,7 @@
 // Resposta em SSE (Server-Sent Events) com progresso por fase.
 
 import { orquestrarCriacaoProcesso } from "../m2a/orquestrador-processo-srp.js";
+import { openIdempotency, remoteEffect, replaySse, settleIdempotency } from "../idempotency.js";
 
 export async function processosSrpRoutes(app) {
   app.post("/processos/srp/criar", async (req, reply) => {
@@ -19,6 +20,13 @@ export async function processosSrpRoutes(app) {
         error:
           "payload inválido (objeto, itens[], secretariasParticipantes[] e gerenciadora_numero obrigatórios)",
       });
+    }
+
+    const gate = await openIdempotency(req, reply);
+    if (gate.mode === "handled") return;
+    if (gate.mode === "replay") {
+      replaySse(reply, gate.record);
+      return;
     }
 
     reply.raw.writeHead(200, {
@@ -56,10 +64,21 @@ export async function processosSrpRoutes(app) {
     try {
       send("start", { mensagem: "Iniciando criação do processo SRP…" });
       const result = await orquestrarCriacaoProcesso(payload, onProgress);
-      send("done", { ok: true, ...result });
+      const data = { ok: true, ...result };
+      await settleIdempotency(gate, { kind: "sse", event: "done", status: 200, data });
+      send("done", data);
     } catch (err) {
       app.log.error({ err }, "Falha em orquestrarCriacaoProcesso");
-      send("error", { error: String(err?.message ?? err) });
+      const data = {
+        error: String(err?.message ?? err),
+        processoId: err?.processoId,
+        dfdId: err?.dfdId,
+      };
+      await settleIdempotency(
+        gate,
+        remoteEffect(data) ? { kind: "sse", event: "error", status: 200, data } : null,
+      );
+      send("error", data);
     } finally {
       clearInterval(hb);
       try {

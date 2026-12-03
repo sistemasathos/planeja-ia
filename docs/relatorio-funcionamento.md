@@ -520,7 +520,7 @@ Um 502 em texto puro `error code: 502` com servidor de borda da Cloudflare é o 
 
 ### 7.3 No worker
 
-`vps-worker/src/server.js`. Fastify, limite de body 4 MB. `GET /health` é público e devolve `{ ok, service: "planeja-m2a-worker", build, revalidar_saldo_envio, uptime_s }`. O `build` vem de `src/build-info.js`.
+`vps-worker/src/server.js`. Fastify, limite de body 4 MB. `GET /health` é público e devolve `{ ok, service, build, uptime_s }`. O `build` vem de `src/build-info.js`.
 
 `config.js` exige, na subida, `M2A_BASE_URL`, `M2A_USERNAME`, `M2A_PASSWORD`, `SHARED_SECRET`. Sem uma delas o processo nem escuta. `PORT` padrão 8080. `HOST` padrão no código é `127.0.0.1`. No PC que fica ligado, o túnel aponta para `127.0.0.1:8080` e a porta não é aberta no roteador. `M2A_MAX_CONCURRENCY` padrão 2. `GEMINI_API_KEY` é opcional. `M2A_REVALIDAR_SALDO=1` liga a rechecagem de saldo dentro do envio.
 
@@ -547,7 +547,7 @@ O arquivo novo no Mac não muda o PC sozinho. O Windows precisa receber `utils.j
 
 ### 7.4 Encapsulamento do HMAC
 
-`auth.js` registra um `preHandler` dentro de `app.register(authPlugin)`. No Fastify, hook de plugin não atravessa para plugins irmãos registrados depois (`authRoutes`, `contratosRoutes`, etc.). `/health` está fora, de propósito. As outras rotas podem responder sem `X-Signature` se o encapsulamento se mantiver. Uma observação anterior neste projeto: `GET /auth/status` respondeu 200 sem assinatura. Isso precisa ser reverificado no processo que está no ar antes de tratar como corrigido. A `m2a-proxy` continua sendo a porta do navegador, mas o hostname do worker é público. Quem descobrir a URL fala com a origem se o hook não alcançar a rota.
+O `preHandler` de assinatura fica no contexto pai que registra as rotas privadas. `/health` fica no contexto raiz. Sem `X-Signature`, as rotas operacionais respondem 401 no teste em memória. O processo que já está no ar só passa a se comportar assim depois que esses arquivos forem copiados e a tarefa reiniciada. A `m2a-proxy` continua sendo a porta do navegador.
 
 A comparação do HMAC também re-serializa `req.body` com `JSON.stringify`. Se a ordem das chaves ou o espaço diferir do raw que a proxy assinou, a assinatura falha mesmo com o segredo certo. Hoje os dois lados usam `JSON.stringify` do mesmo objeto, então o caso feliz fecha. Um proxy intermediário que regrave o JSON quebraria.
 

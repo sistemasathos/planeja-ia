@@ -1,10 +1,10 @@
 # Status da indexação
 
-**Data:** 2026-12-03 (manifesto do navegador com lista explícita)
+**Data:** 2026-12-03 (unidade e dotação aditivas, filtro pelo nome)
 
 Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`. Topologia: `docs/architecture/topology.md`. Validação: `docs/architecture/validation.md`.
 
-`supabase/config.toml` usa o `project_id` `axscgnytfveheclsstim`. A produção informada é `bgvbfobqtqvwudxkpcuh`. Os dois valores continuam distintos; nenhum comando de vínculo ou publicação foi executado. A inserção em `audit_logs` para autenticados já exige `actor_id = auth.uid()` na migração `20260701223330`.  
+`supabase/config.toml` usa o `project_id` `axscgnytfveheclsstim`. A produção informada é `bgvbfobqtqvwudxkpcuh`. Os dois valores continuam distintos; nenhum comando de vínculo ou publicação foi executado. O inventário de policies, grants, funções e buckets está em `docs/security/rls-storage-inventory.md`. Ele replay as migrations; não lê o banco. A trilha de `audit_logs` entra por `registrar_auditoria` na migração `20261203160000`. O responsável informou, em 03/12/2026, que a aplicou. O ator e o horário saem da sessão. O navegador não insere mais direto na tabela. A matriz aprovada em 03/12/2026, sem policy nova, está em `docs/security/permission-matrix.md`. A leitura compartilhada do órgão foi mantida. O que entra no JSON de backup e no importador está em `docs/operations/backup-inventory.md`. A exportação manual grava esse JSON no bucket e o navegador só baixa a URL assinada. O importador mostra o plano e só grava com `--apply` e service role. `audit_logs` entra por insert do id novo, sem reescrever a linha. O diagnóstico de secretaria, quantidade, pessoa, status e item está em `scripts/diagnostico-dominio.sql`. O modelo aprovado em 03/12/2026 está em `docs/architecture/domain-model.md`. A migration local `20261203190000_dominio_unidade_dotacao.sql` separa `cadastro_secretarias`, `unidades_orcamentarias` e `dotacoes` sem apagar coluna e sem trocar `contratos.secretaria_id`. Ela não foi aplicada na produção. O filtro de `/contratos` mostra o nome da secretaria. A soma de dotações fica no IRP. O contrato mantém a quantidade de cada dotação.  
 **Graphify:** indisponível (nenhum namespace/tool encontrado). Não simulado.
 
 ## Método
@@ -36,7 +36,7 @@ Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`. Topologia: 
 
 - ~373 arquivos `.ts`/`.tsx`/`.js`/`.sql` (excl. `node_modules`, `dist`)
 - 252 arquivos TS/TSX em `src/`
-- 84 migrações SQL (`20261118120000_perfil_usuario`, `20261118120100_tarefas_kanban`, `20261118190000_tarefa_identificadores`, `20261118200000_tarefa_tramitacao`)
+- 87 migrações SQL (`20261118120000_perfil_usuario`, `20261118120100_tarefas_kanban`, `20261118190000_tarefa_identificadores`, `20261118200000_tarefa_tramitacao`, `20261203190000_dominio_unidade_dotacao`)
 
 ## Exclusões (intencionais)
 

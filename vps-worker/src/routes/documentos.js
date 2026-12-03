@@ -1,12 +1,13 @@
 // Rotas de download de documentos do portal M2A.
 // Substitui completamente o fluxo da extensão Chrome:
 // - source: "m2a"  → baixa do portal autenticado.
-// - source: "url"  → só HTTPS do Storage Supabase, sem redirecionamento.
+// - source: "url"  → URL assinada do bucket contrato-documentos, no host exato do projeto.
 // Quando archive=true OU múltiplos documentos, devolve um .zip; senão devolve o arquivo cru.
 
 import archiver from "archiver";
 import * as cheerio from "cheerio";
 import { m2a } from "../m2a-client.js";
+import { assertSafeExternalUrl, downloadSignedObject } from "../safe-url.js";
 
 // Padrões conhecidos / palpites — usados como fallback quando o anchor real
 // não puder ser extraído da tabela de documentos do contrato. A rota
@@ -336,47 +337,9 @@ async function fetchFromM2A(id, _hrefHint, log, contratoId = null) {
   );
 }
 
-function rejectUrl(message) {
-  const err = new Error(message);
-  err.statusCode = 400;
-  return err;
-}
-
-export function assertSafeExternalUrl(url) {
-  let parsed;
-  try {
-    parsed = new URL(String(url ?? ""));
-  } catch {
-    throw rejectUrl("url não permitida");
-  }
-  if (parsed.protocol !== "https:") throw rejectUrl("url não permitida");
-  if (parsed.username || parsed.password) throw rejectUrl("url não permitida");
-  if (parsed.port && parsed.port !== "443") throw rejectUrl("url não permitida");
-  const host = parsed.hostname.toLowerCase();
-  if (!/^[a-z0-9.-]+$/.test(host) || host.includes("..")) throw rejectUrl("url não permitida");
-  const supabaseHost = host.endsWith(".supabase.co") || host.endsWith(".supabase.in");
-  if (!supabaseHost) throw rejectUrl("url não permitida");
-  if (!parsed.pathname.startsWith("/storage/v1/object/")) throw rejectUrl("url não permitida");
-  return parsed;
-}
-
 async function fetchFromUrl(url) {
-  const parsed = assertSafeExternalUrl(url);
-  const res = await fetch(parsed.toString(), {
-    redirect: "manual",
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (res.status >= 300 && res.status < 400) throw rejectUrl("redirect não permitido");
-  if (!res.ok) throw new Error(`HTTP ${res.status} ao baixar o arquivo`);
-  const len = Number(res.headers.get("content-length") || 0);
-  if (len > 20 * 1024 * 1024) throw rejectUrl("arquivo grande demais");
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength > 20 * 1024 * 1024) throw rejectUrl("arquivo grande demais");
-  return {
-    bytes: buf,
-    contentType: res.headers.get("content-type") || "application/octet-stream",
-    contentDisposition: res.headers.get("content-disposition") || null,
-  };
+  assertSafeExternalUrl(url);
+  return downloadSignedObject(url);
 }
 
 async function fetchOne(doc, _hrefMap, log) {

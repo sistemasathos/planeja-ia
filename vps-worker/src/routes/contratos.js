@@ -2,6 +2,7 @@
 import { processarContratoCompleto } from "../m2a/orquestrador-contrato.js";
 import { diagnosticarContrato } from "../m2a/contrato.js";
 import { listarItensContrato, listarDocumentosContrato } from "../m2a/atas-consumo.js";
+import { openIdempotency, remoteEffect, replaySse, settleIdempotency } from "../idempotency.js";
 
 function sseInit(reply) {
   reply.raw.writeHead(200, {
@@ -24,6 +25,12 @@ export async function contratosRoutes(app) {
       return reply
         .code(400)
         .send({ error: "payload incompleto (contrato, dadosM2A, m2aAtaId obrigatórios)" });
+    }
+    const gate = await openIdempotency(req, reply);
+    if (gate.mode === "handled") return;
+    if (gate.mode === "replay") {
+      replaySse(reply, gate.record);
+      return;
     }
     sseInit(reply);
 
@@ -60,16 +67,27 @@ export async function contratosRoutes(app) {
       const result = await processarContratoCompleto(payload, onProgress, {
         signal: controller.signal,
       });
-      if (!closedByClient) sseSend(reply, "done", { ok: true, ...result });
+      const data = { ok: true, ...result };
+      await settleIdempotency(gate, { kind: "sse", event: "done", status: 200, data });
+      if (!closedByClient) sseSend(reply, "done", data);
     } catch (err) {
+      const failure = {
+        ok: false,
+        contratoId: payload.contratoId,
+        error: err.message,
+        code: err.code,
+        excedentes: err.excedentes,
+        m2a_contrato_id: err.m2a_contrato_id,
+      };
+      await settleIdempotency(
+        gate,
+        remoteEffect(failure)
+          ? { kind: "sse", event: err?.code === "M2A_CANCELADO" ? "cancelled" : "error", status: 200, data: failure }
+          : null,
+      );
       if (!closedByClient) {
         if (err?.code === "M2A_CANCELADO") {
-          sseSend(reply, "cancelled", {
-            ok: false,
-            contratoId: payload.contratoId,
-            m2a_contrato_id: err.m2a_contrato_id,
-            error: err.message,
-          });
+          sseSend(reply, "cancelled", failure);
         } else {
           sseSend(reply, "progress", {
             contratoId: payload.contratoId,
@@ -80,7 +98,7 @@ export async function contratosRoutes(app) {
             m2a_contrato_id: err.m2a_contrato_id,
             sucesso: false,
           });
-          sseSend(reply, "error", { ok: false, error: err.message, code: err.code, excedentes: err.excedentes, m2a_contrato_id: err.m2a_contrato_id });
+          sseSend(reply, "error", failure);
         }
       }
     } finally {
@@ -94,12 +112,24 @@ export async function contratosRoutes(app) {
   // POST /contratos/processar/json — variante não-streaming (testes)
   app.post("/contratos/processar/json", async (req, reply) => {
     const payload = req.body || {};
+    const gate = await openIdempotency(req, reply);
+    if (gate.mode === "handled") return;
+    if (gate.mode === "replay") {
+      return reply.code(gate.record.status || 200).send({ ...(gate.record.data ?? {}), replayed: true });
+    }
     const events = [];
     try {
       const result = await processarContratoCompleto(payload, (e) => events.push(e));
-      return { ok: true, events, ...result };
+      const data = { ok: true, events, ...result };
+      await settleIdempotency(gate, { kind: "json", status: 200, data });
+      return data;
     } catch (err) {
-      return reply.code(500).send({ ok: false, error: err.message, code: err.code, excedentes: err.excedentes, events });
+      const data = { ok: false, error: err.message, code: err.code, excedentes: err.excedentes, m2a_contrato_id: err.m2a_contrato_id, events };
+      await settleIdempotency(
+        gate,
+        remoteEffect(data) ? { kind: "json", status: 500, data } : null,
+      );
+      return reply.code(500).send(data);
     }
   });
 

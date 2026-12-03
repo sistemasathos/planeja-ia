@@ -3,6 +3,17 @@
 // O front NUNCA fala direto com a VPS — só com esta função.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+  MAX_REQUEST_BYTES,
+  bodyBytes,
+  readEnvelope,
+  resolveOperation,
+  roleAllowed,
+  screenPath,
+  splitTarget,
+  takeRateLimit,
+} from "./catalog.ts";
+import { canonicalPathAndQuery, sha256Hex, signV1 } from "./hmac-v1.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://planeja.sistemasathos.com",
@@ -24,87 +35,13 @@ function corsHeaders(req: Request): Record<string, string> {
   };
 }
 
-function operationAllowed(method: string, path: string): boolean {
-  const [pathname, query = ""] = path.split("?");
-  const normalized = pathname.length > 1 && pathname.endsWith("/")
-    ? pathname.slice(0, -1)
-    : pathname;
-  const rules: Array<{ method: string; test: (p: string) => boolean }> = [
-    { method: "POST", test: (p) => p === "/auth/refresh" },
-    { method: "GET", test: (p) => p === "/auth/status" },
-    { method: "GET", test: (p) => p === "/numeracao" },
-    { method: "POST", test: (p) => p === "/processos/sync" },
-    { method: "POST", test: (p) => p === "/processos/srp/criar" },
-    { method: "POST", test: (p) => p === "/processos/comum/criar" },
-    { method: "POST", test: (p) => p === "/contratos/processar" },
-    { method: "POST", test: (p) => p === "/contratos/processar/json" },
-    { method: "POST", test: (p) => p === "/contratos/diagnosticar" },
-    { method: "POST", test: (p) => p === "/contratos/sincronizar" },
-    { method: "POST", test: (p) => p === "/documentos/baixar" },
-    { method: "POST", test: (p) => p === "/documentos/baixar/stream" },
-    { method: "GET", test: (p) => /^\/documentos\/baixar\/arquivo\/[A-Za-z0-9_-]+$/.test(p) },
-    { method: "GET", test: (p) => /^\/atas\/\d+\/saldos-por-secretaria$/.test(p) },
-    { method: "POST", test: (p) => /^\/atas\/\d+\/participantes\/garantir$/.test(p) },
-  ];
-  if (!rules.some((rule) => rule.method === method && rule.test(normalized))) return false;
-  if (!query) return true;
-  const params = new URLSearchParams(query);
-  const keys = [...params.keys()];
-  if (normalized === "/numeracao") {
-    return keys.every((key) => key === "ano" || key === "secretarias");
-  }
-  if (normalized.endsWith("/saldos-por-secretaria")) {
-    return keys.every((key) => key === "refresh" || key === "m2a_processo_id");
-  }
-  return false;
-}
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function jsonResponse(req: Request, status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders(req), "Content-Type": "application/json" },
   });
-}
-
-async function sha256Hex(raw: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function canonicalV1(fields: {
-  timestamp: string;
-  nonce: string;
-  method: string;
-  path: string;
-  contentType: string;
-  bodyHash: string;
-}): string {
-  return [
-    "v1",
-    fields.timestamp,
-    fields.nonce,
-    fields.method.toUpperCase(),
-    fields.path,
-    fields.contentType,
-    fields.bodyHash,
-  ].join("\n");
-}
-
-async function hmacHex(secret: string, message: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 Deno.serve(async (req) => {
@@ -143,8 +80,8 @@ Deno.serve(async (req) => {
   if (rolesErr) {
     return jsonResponse(req, 500, { error: "Falha ao verificar permissões" });
   }
-  const allowed = new Set(["admin", "gestor", "operador"]);
-  if (!(roles ?? []).some((r: { role: string }) => allowed.has(r.role))) {
+  const roleNames = (roles ?? []).map((r: { role: string }) => r.role);
+  if (!roleNames.some((role: string) => role === "admin" || role === "gestor" || role === "operador")) {
     return jsonResponse(req, 403, {
       error: "Acesso negado: permissão insuficiente para acionar o portal M2A.",
     });
@@ -159,39 +96,66 @@ Deno.serve(async (req) => {
     });
   }
 
-  let payload: { path?: string; method?: string; body?: unknown };
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    return jsonResponse(req, 413, { error: "corpo acima do limite" });
+  }
+  let payload: unknown;
   try {
     payload = await req.json();
   } catch {
     return jsonResponse(req, 400, { error: "JSON inválido" });
   }
-  const path = String(payload.path ?? "");
-  const method = String(payload.method ?? "GET").toUpperCase();
-  if (!path.startsWith("/") || path.startsWith("//") || /^\/+\w+:/.test(path)) {
-    return jsonResponse(req, 400, {
-      error: "path deve ser um caminho relativo começando com /",
+  const envelope = readEnvelope(payload);
+  if (!envelope.ok) return jsonResponse(req, envelope.status, { error: envelope.error });
+  const pathError = screenPath(envelope.path);
+  if (pathError) return jsonResponse(req, 400, { error: pathError });
+  const { pathname, query } = splitTarget(envelope.path);
+  const operation = resolveOperation(envelope.method, pathname);
+  if (!operation) return jsonResponse(req, 403, { error: "operação não permitida" });
+  if (!roleAllowed(operation, roleNames)) {
+    return jsonResponse(req, 403, {
+      error: "Acesso negado: permissão insuficiente para acionar o portal M2A.",
     });
   }
-  if (!operationAllowed(method, path)) {
-    return jsonResponse(req, 403, { error: "operação não permitida" });
+  if (bodyBytes(envelope.body) > operation.bodyLimit) {
+    return jsonResponse(req, 413, { error: "corpo acima do limite" });
+  }
+  const bodyError = operation.validate(envelope.body, query);
+  if (bodyError) return jsonResponse(req, 400, { error: bodyError });
+  if (rateBuckets.size > 2000) {
+    const now = Date.now();
+    for (const [key, bucket] of rateBuckets) {
+      if (bucket.resetAt <= now) rateBuckets.delete(key);
+    }
+  }
+  if (!takeRateLimit(rateBuckets, `${userId}:${operation.name}`, operation.rateLimit, Date.now())) {
+    return jsonResponse(req, 429, { error: "limite de uso atingido" });
   }
 
-  const hasBody = payload.body !== undefined && payload.body !== null;
-  const rawBody = hasBody ? JSON.stringify(payload.body) : "";
+  const path = envelope.path;
+  const method = envelope.method;
+  const hasBody = envelope.body !== undefined && envelope.body !== null;
+  const rawBody = hasBody ? JSON.stringify(envelope.body) : "";
+  if (envelope.idempotencyKey && !/^[A-Za-z0-9._:-]{16,200}$/.test(envelope.idempotencyKey)) {
+    return jsonResponse(req, 400, { error: "idempotency_key_invalid" });
+  }
+  const idempotencyKey = operation.idempotent
+    ? envelope.idempotencyKey || await sha256Hex(`${method}\n${canonicalPathAndQuery(path)}\n${rawBody}`)
+    : "";
   const ts = String(Date.now());
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const contentType = hasBody ? "application/json" : "";
-  const signature = await hmacHex(
-    sharedSecret,
-    canonicalV1({
-      timestamp: ts,
-      nonce,
-      method,
-      path,
-      contentType,
-      bodyHash: await sha256Hex(rawBody),
-    }),
-  );
+  const keyId = "current";
+  const signature = await signV1(sharedSecret, {
+    keyId,
+    timestamp: ts,
+    nonce,
+    method,
+    path,
+    contentType,
+    rawBody,
+  });
 
   const target = workerUrl.replace(/\/+$/, "") + path;
   let workerRes: Response;
@@ -200,9 +164,11 @@ Deno.serve(async (req) => {
       method,
       headers: {
         "X-Signature-Version": "v1",
+        "X-Key-Id": keyId,
         "X-Timestamp": ts,
         "X-Nonce": nonce,
         "X-Signature": signature,
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
         ...(hasBody ? { "Content-Type": "application/json" } : {}),
       },
       body: hasBody ? rawBody : undefined,
