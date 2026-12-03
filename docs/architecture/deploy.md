@@ -80,7 +80,7 @@ Preview local e o Pages usam `base: /`.
 
 ## Parte B — Colocar backend no Supabase
 
-Referência de projeto existente: `supabase/config.toml` (`project_id` pode ser trocado ao linkar outro projeto).
+`supabase/config.toml` declara `project_id = "axscgnytfveheclsstim"`. A produção confirmada é `bgvbfobqtqvwudxkpcuh`. São projetos diferentes. Não linkar nem aplicar migração até uma autorização explícita com `--project-ref`. O mapa está em `docs/architecture/topology.md`.
 
 ### 1. Instalar CLI
 
@@ -130,7 +130,7 @@ supabase secrets set \
 |--------|-----|
 | `M2A_WORKER_URL` | URL pública do `vps-worker` |
 | `M2A_WORKER_SHARED_SECRET` | Mesmo valor que `SHARED_SECRET` no worker |
-| `CRON_SECRET` | (opcional) `system-export` agendado |
+| `BACKUP_CRON_SECRET` | (opcional) `system-export` agendado |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` são injetados automaticamente no runtime Deno.
 
@@ -185,18 +185,18 @@ Ex.: **Pauta Consolidada** — UI `PautaConsolidadaExporter` chama RPC `get_paut
 
 ---
 
-## Parte C — Worker M2A (VPS)
+## Parte C — Worker M2A
 
 Necessário para sync de processo, envio de contrato, documentos e numeração.
+
+O processo de produção roda no PC Windows, na tarefa `PlanejaWorker`, escutando `127.0.0.1:8080`. O túnel nomeado `planeja-worker` publica `https://worker.sistemasathos.com`. Esse hostname entra no secret `M2A_WORKER_URL`. O navegador não chama esse endereço.
 
 ```bash
 cd vps-worker
 cp .env.example .env   # M2A_*, SHARED_SECRET igual ao secret da edge
 npm ci
-node src/server.js     # ou Docker: docker compose up -d
+node src/server.js
 ```
-
-Expor HTTPS (nginx/Caddy) e usar essa URL em `M2A_WORKER_URL`.
 
 ---
 
@@ -208,7 +208,7 @@ Expor HTTPS (nginx/Caddy) e usar essa URL em `M2A_WORKER_URL`.
 | **Dados** | Backup JSON local (`database/`) ou export Supabase — **não** substituem Postgres no GitHub |
 | **Postgres próprio** | Hospede Postgres (Railway, Neon, VM), rode migrações com `supabase db push` apontando para DB URL, ou aplique SQL manualmente |
 
-GitHub **Pages** + **Actions** não hospedam Postgres. Para stack mínima funcional: **Pages (front) + Supabase (backend) + VPS (M2A)**.
+GitHub **Pages** + **Actions** não hospedam Postgres. A stack em uso é **Pages (front) + Supabase `bgvbfobqtqvwudxkpcuh` + worker no PC Windows**.
 
 ---
 

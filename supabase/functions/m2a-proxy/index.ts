@@ -4,18 +4,92 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const ALLOWED_ORIGINS = new Set([
+  "https://planeja.sistemasathos.com",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+]);
 
-function jsonResponse(status: number, body: unknown) {
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") ?? "";
+  const allow = ALLOWED_ORIGINS.has(origin)
+    ? origin
+    : "https://planeja.sistemasathos.com";
+  return {
+    "Access-Control-Allow-Origin": allow,
+    Vary: "Origin",
+    "Access-Control-Allow-Headers":
+      "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
+
+function operationAllowed(method: string, path: string): boolean {
+  const [pathname, query = ""] = path.split("?");
+  const normalized = pathname.length > 1 && pathname.endsWith("/")
+    ? pathname.slice(0, -1)
+    : pathname;
+  const rules: Array<{ method: string; test: (p: string) => boolean }> = [
+    { method: "POST", test: (p) => p === "/auth/refresh" },
+    { method: "GET", test: (p) => p === "/auth/status" },
+    { method: "GET", test: (p) => p === "/numeracao" },
+    { method: "POST", test: (p) => p === "/processos/sync" },
+    { method: "POST", test: (p) => p === "/processos/srp/criar" },
+    { method: "POST", test: (p) => p === "/processos/comum/criar" },
+    { method: "POST", test: (p) => p === "/contratos/processar" },
+    { method: "POST", test: (p) => p === "/contratos/processar/json" },
+    { method: "POST", test: (p) => p === "/contratos/diagnosticar" },
+    { method: "POST", test: (p) => p === "/contratos/sincronizar" },
+    { method: "POST", test: (p) => p === "/documentos/baixar" },
+    { method: "POST", test: (p) => p === "/documentos/baixar/stream" },
+    { method: "GET", test: (p) => /^\/documentos\/baixar\/arquivo\/[A-Za-z0-9_-]+$/.test(p) },
+    { method: "GET", test: (p) => /^\/atas\/\d+\/saldos-por-secretaria$/.test(p) },
+    { method: "POST", test: (p) => /^\/atas\/\d+\/participantes\/garantir$/.test(p) },
+  ];
+  if (!rules.some((rule) => rule.method === method && rule.test(normalized))) return false;
+  if (!query) return true;
+  const params = new URLSearchParams(query);
+  const keys = [...params.keys()];
+  if (normalized === "/numeracao") {
+    return keys.every((key) => key === "ano" || key === "secretarias");
+  }
+  if (normalized.endsWith("/saldos-por-secretaria")) {
+    return keys.every((key) => key === "refresh" || key === "m2a_processo_id");
+  }
+  return false;
+}
+
+function jsonResponse(req: Request, status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { ...corsHeaders(req), "Content-Type": "application/json" },
   });
+}
+
+async function sha256Hex(raw: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function canonicalV1(fields: {
+  timestamp: string;
+  nonce: string;
+  method: string;
+  path: string;
+  contentType: string;
+  bodyHash: string;
+}): string {
+  return [
+    "v1",
+    fields.timestamp,
+    fields.nonce,
+    fields.method.toUpperCase(),
+    fields.path,
+    fields.contentType,
+    fields.bodyHash,
+  ].join("\n");
 }
 
 async function hmacHex(secret: string, message: string): Promise<string> {
@@ -35,13 +109,13 @@ async function hmacHex(secret: string, message: string): Promise<string> {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+    return new Response("ok", { headers: corsHeaders(req) });
   }
 
   // Auth: exige usuário logado.
   const authHeader = req.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) {
-    return jsonResponse(401, { error: "Unauthorized" });
+    return jsonResponse(req, 401, { error: "Unauthorized" });
   }
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -52,7 +126,7 @@ Deno.serve(async (req) => {
   const { data: claimsData, error: claimsErr } =
     await supabase.auth.getClaims(token);
   if (claimsErr || !claimsData?.claims) {
-    return jsonResponse(401, { error: "Unauthorized" });
+    return jsonResponse(req, 401, { error: "Unauthorized" });
   }
 
   // Autorização: só operador/gestor/admin podem acionar a automação M2A.
@@ -67,11 +141,11 @@ Deno.serve(async (req) => {
     .select("role")
     .eq("user_id", userId);
   if (rolesErr) {
-    return jsonResponse(500, { error: "Falha ao verificar permissões" });
+    return jsonResponse(req, 500, { error: "Falha ao verificar permissões" });
   }
   const allowed = new Set(["admin", "gestor", "operador"]);
   if (!(roles ?? []).some((r: { role: string }) => allowed.has(r.role))) {
-    return jsonResponse(403, {
+    return jsonResponse(req, 403, {
       error: "Acesso negado: permissão insuficiente para acionar o portal M2A.",
     });
   }
@@ -79,7 +153,7 @@ Deno.serve(async (req) => {
   const workerUrl = Deno.env.get("M2A_WORKER_URL");
   const sharedSecret = Deno.env.get("M2A_WORKER_SHARED_SECRET");
   if (!workerUrl || !sharedSecret) {
-    return jsonResponse(500, {
+    return jsonResponse(req, 500, {
       error:
         "Worker não configurado: defina M2A_WORKER_URL e M2A_WORKER_SHARED_SECRET.",
     });
@@ -89,20 +163,35 @@ Deno.serve(async (req) => {
   try {
     payload = await req.json();
   } catch {
-    return jsonResponse(400, { error: "JSON inválido" });
+    return jsonResponse(req, 400, { error: "JSON inválido" });
   }
   const path = String(payload.path ?? "");
   const method = String(payload.method ?? "GET").toUpperCase();
   if (!path.startsWith("/") || path.startsWith("//") || /^\/+\w+:/.test(path)) {
-    return jsonResponse(400, {
+    return jsonResponse(req, 400, {
       error: "path deve ser um caminho relativo começando com /",
     });
+  }
+  if (!operationAllowed(method, path)) {
+    return jsonResponse(req, 403, { error: "operação não permitida" });
   }
 
   const hasBody = payload.body !== undefined && payload.body !== null;
   const rawBody = hasBody ? JSON.stringify(payload.body) : "";
   const ts = String(Date.now());
-  const signature = await hmacHex(sharedSecret, `${ts}.${rawBody}`);
+  const nonce = crypto.randomUUID().replace(/-/g, "");
+  const contentType = hasBody ? "application/json" : "";
+  const signature = await hmacHex(
+    sharedSecret,
+    canonicalV1({
+      timestamp: ts,
+      nonce,
+      method,
+      path,
+      contentType,
+      bodyHash: await sha256Hex(rawBody),
+    }),
+  );
 
   const target = workerUrl.replace(/\/+$/, "") + path;
   let workerRes: Response;
@@ -110,7 +199,9 @@ Deno.serve(async (req) => {
     workerRes = await fetch(target, {
       method,
       headers: {
+        "X-Signature-Version": "v1",
         "X-Timestamp": ts,
+        "X-Nonce": nonce,
         "X-Signature": signature,
         ...(hasBody ? { "Content-Type": "application/json" } : {}),
       },
@@ -120,7 +211,7 @@ Deno.serve(async (req) => {
       signal: req.signal,
     });
   } catch (e) {
-    return jsonResponse(502, {
+    return jsonResponse(req, 502, {
       error: `Falha ao contatar o worker: ${e instanceof Error ? e.message : String(e)}`,
     });
   }
@@ -134,7 +225,7 @@ Deno.serve(async (req) => {
 
   // JSON / text → repassa como string. Binário/stream → repassa o body sem buffering.
   const headers: Record<string, string> = {
-    ...corsHeaders,
+    ...corsHeaders(req),
     "Content-Type": respContentType,
   };
   if (respContentDisposition) {

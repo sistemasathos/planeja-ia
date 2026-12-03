@@ -1,0 +1,34 @@
+{
+  "user": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "email": "usuario.sintetico@example.com"
+  },
+  "roles": ["admin", "gestor", "operador", "consulta"],
+  "processo": {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "numero_processo": "000/2026",
+    "objeto": "Material de expediente sintetico"
+  },
+  "contrato": {
+    "id": "00000000-0000-4000-8000-000000000020",
+    "numero_contrato": "001/2026",
+    "objeto": "Contrato sintetico",
+    "processo_id": "00000000-0000-4000-8000-000000000010"
+  },
+  "item": {
+    "numero": "001",
+    "descricao": "Item sintetico",
+    "unidade": "UN",
+    "quantidade": 1,
+    "valor_unitario": 1
+  },
+  "dotacao": {
+    "secretaria_sigla": "TESTE",
+    "secretaria_nome": "Secretaria Sintetica"
+  },
+  "m2a_response": {
+    "ok": true,
+    "m2a_contrato_id": "900001",
+    "documentos": []
+  }
+}

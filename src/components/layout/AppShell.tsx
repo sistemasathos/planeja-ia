@@ -262,19 +262,19 @@ export function AppShell({
   async function handleExportSystem() {
     if (!isGestor) {
       notify.error("Exportação restrita", {
-        description: "Apenas gestores e administradores podem exportar o banco completo.",
+        description: "Apenas gestores e administradores podem exportar as tabelas.",
       });
       return;
     }
     const ok = await notify.confirmAsync(
-      "Exportar o sistema completo agora? Inclui dados operacionais.",
+      "Exportar as tabelas administrativas agora? Não inclui sessões nem o conteúdo de todos os arquivos.",
       { confirmLabel: "Exportar", cancelLabel: "Cancelar" },
     );
     if (!ok) return;
     setExportingSystem(true);
     setExportStep("Iniciando...");
     const toastId = notify.loading("Exportando sistema...", {
-      description: "Coletando dados em prioridade (base → processos → contratos → m2a → logs)",
+      description: "Coletando tabelas (base, processos, IRP, contratos, importação, M2A, tarefas e logs)",
     });
     try {
       const result = await exportFullSystem((step, current, total) => {
@@ -284,10 +284,18 @@ export function AppShell({
           description: step,
         });
       });
-      notify.success("Exportação concluída", {
-        id: toastId,
-        description: `${result.files} arquivos${result.databaseIncluded ? " + banco" : ""}${result.warnings.length ? ` (${result.warnings.length} aviso(s))` : ""}.`,
-      });
+      const summary = `${result.files} arquivos do pacote${result.databaseIncluded ? " e tabelas" : ""}.`;
+      if (result.incomplete) {
+        notify.warning("Exportação incompleta", {
+          id: toastId,
+          description: `${summary} ${result.warnings.length} aviso(s) no relatório.`,
+        });
+      } else {
+        notify.success("Exportação administrativa concluída", {
+          id: toastId,
+          description: summary,
+        });
+      }
     } catch (error) {
       notify.error("Falha ao exportar sistema", {
         id: toastId,
@@ -497,7 +505,7 @@ export function AppShell({
                 onClick={handleExportSystem}
                 disabled={exportingSystem}
                 className="inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-[10.5px] font-medium opacity-70 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 disabled:pointer-events-none disabled:opacity-45"
-                title="Exportar projeto, migrações, relatório e backup do banco"
+                title="Exportação administrativa das tabelas. Não inclui sessões nem o conteúdo de todos os arquivos."
               >
                 <Download className="size-3" aria-hidden="true" />
                 <span>{exportingSystem ? (exportStep ?? "Exportando...") : "Exportar sistema"}</span>

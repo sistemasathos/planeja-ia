@@ -1,0 +1,49 @@
+name: Validate
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install frontend
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test frontend rules
+        run: bun run test
+
+      - name: Install worker
+        run: npm ci --prefix vps-worker
+
+      - name: Test worker
+        run: npm test --prefix vps-worker
+
+      - name: Build
+        env:
+          VITE_BASE_PATH: /
+        run: bun run build
+
+      - name: Check bundle for operational files
+        run: bun run test:bundle

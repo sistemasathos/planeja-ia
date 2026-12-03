@@ -131,7 +131,7 @@ export function ContratosVinculadosTab({
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = contratos.filter((c) => {
+    const list = contratos.filter((c) => {
       if (secretariaFilter !== "all") {
         const key = c.secretaria_sigla || c.secretaria_nome || "—";
         if (key !== secretariaFilter) return false;

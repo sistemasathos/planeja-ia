@@ -1,0 +1,79 @@
+{
+  "product": "exportacao_administrativa",
+  "file_content_included": false,
+  "group_order": [
+    "base",
+    "processos",
+    "irp",
+    "contratos",
+    "importacao",
+    "m2a",
+    "tarefas",
+    "arquivos",
+    "logs"
+  ],
+  "groups": {
+    "base": [
+      "profiles",
+      "user_roles",
+      "secretarias",
+      "secretaria_unidades_equivalentes",
+      "profile_secretarias",
+      "secretaria_contatos",
+      "fornecedores_prepostos",
+      "numeracao",
+      "m2a_unidades_gestoras",
+      "m2a_servidores",
+      "m2a_servidor_unidade"
+    ],
+    "processos": ["processos"],
+    "irp": [
+      "irp_unidades_processamento",
+      "irp_jobs",
+      "irp_job_secretarias"
+    ],
+    "contratos": [
+      "contratos",
+      "contrato_itens",
+      "contrato_item_dotacoes",
+      "contrato_atores",
+      "contrato_documentos"
+    ],
+    "importacao": [
+      "contrato_import_jobs",
+      "contrato_import_itens",
+      "contrato_import_dotacoes"
+    ],
+    "m2a": [
+      "m2a_atas",
+      "m2a_itens",
+      "m2a_contratos_snapshot",
+      "m2a_envio_preferencias"
+    ],
+    "tarefas": [
+      "tarefa_etapas",
+      "tarefa_campos",
+      "tarefas",
+      "tarefa_secretarias",
+      "tarefa_anexos",
+      "tarefa_documentos",
+      "tarefa_fases",
+      "tarefa_contratos",
+      "tarefa_eventos"
+    ],
+    "arquivos": ["app_files"],
+    "logs": ["m2a_envio_logs", "audit_logs"]
+  },
+  "excluded": [
+    {
+      "table": "trusted_devices",
+      "reason": "Guarda segredo de sessão. Depois de uma restauração o dispositivo é criado de novo, não reaproveitado."
+    }
+  ],
+  "storage_excluded": [
+    {
+      "bucket": "irp-files",
+      "reason": "O pacote de tabelas não copia o conteúdo deste bucket."
+    }
+  ]
+}

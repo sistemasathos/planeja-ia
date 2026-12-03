@@ -126,7 +126,7 @@ Componentes notáveis: `EnvioM2ASection`, abas atores/documentos/itens.
 | `error-handler.ts` | `handleGlobalError` |
 | `notify.ts` | Toasts Sonner |
 | `query-client.ts` | `queryClient` singleton |
-| `system-export.ts` | Cliente export backup via edge `system-export` |
+| `system-export.ts` | Cliente da exportação administrativa via edge `system-export` |
 | `trusted-device.ts` | `tryRestoreFromTrustedDevice`, revoke/clear |
 | `numeracao-m2a.ts` | Sync numeração (usa client M2A) |
 | `validators/*` | Zod/schemas IRP, secretaria, parse |
@@ -202,14 +202,14 @@ Componentes notáveis: `EnvioM2ASection`, abas atores/documentos/itens.
 
 | Function | Papel |
 |----------|--------|
-| `m2a-proxy` | Autentica JWT; assina HMAC; encaminha path/method/body ao worker |
+| `m2a-proxy` | Autentica JWT e papel; só encaminha caminhos da lista fechada; assina HMAC v1 (método, caminho, corpo e nonce) |
 | `trusted-device` | `issue` / `validate` / `revoke` tokens dispositivo confiável |
-| `system-export` | Export JSON por grupos de tabelas (`base`, `processos`, `contratos`, `m2a`) |
+| `system-export` | Exportação administrativa (`inventory.json`): base, processos, IRP, contratos, importação, M2A, tarefas, arquivos e logs. `trusted_devices` fica de fora |
 
 ## `vps-worker/`
 
 - `src/server.js` — registra plugins e rotas.
-- `src/auth.js` — HMAC `X-Signature` + `X-Timestamp` (exceto `/health`).
+- `src/auth.js` e `src/hmac.js` — HMAC v1 (`X-Signature-Version`, nonce, método e caminho) e o formato antigo só com corpo. O hook fica no contexto pai das rotas privadas (`createApp`); `/health` fica de fora. `HOST` padrão é `127.0.0.1`. Download por URL só aceita HTTPS do Storage Supabase, sem redirecionamento.
 - `src/m2a/*` — orquestradores portal M2A (contrato, processo SRP/comum, atas, IRP API).
 - `src/routes/*` — endpoints listados em `dependencies.md`.
 
