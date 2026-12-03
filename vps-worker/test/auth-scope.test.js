@@ -3,12 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newNonce, signLegacy, signV1 } from "../src/hmac.js";
 
-process.env.M2A_BASE_URL ??= "http://127.0.0.1";
-process.env.M2A_USERNAME ??= "teste";
-process.env.M2A_PASSWORD ??= "teste";
-process.env.SHARED_SECRET ??= "teste-secreto-hmac";
-process.env.HOST ??= "127.0.0.1";
-process.env.LOG_LEVEL ??= "silent";
+process.env.M2A_BASE_URL = "http://127.0.0.1";
+process.env.M2A_USERNAME = "usuario.sintetico";
+process.env.M2A_PASSWORD = "senha-sintetica";
+process.env.SHARED_SECRET = "teste-secreto-hmac";
+process.env.HOST = "127.0.0.1";
+process.env.LOG_LEVEL = "silent";
 
 const { createApp } = await import("../src/server.js");
 

@@ -1,8 +1,8 @@
 # Status da indexação
 
-**Data:** 2026-12-03 (exportação administrativa com IRP, importação e logs)
+**Data:** 2026-12-03 (manifesto do navegador com lista explícita)
 
-Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`.
+Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`. Topologia: `docs/architecture/topology.md`. Validação: `docs/architecture/validation.md`.
 
 `supabase/config.toml` usa o `project_id` `axscgnytfveheclsstim`. A produção informada é `bgvbfobqtqvwudxkpcuh`. Os dois valores continuam distintos; nenhum comando de vínculo ou publicação foi executado. A inserção em `audit_logs` para autenticados já exige `actor_id = auth.uid()` na migração `20260701223330`.  
 **Graphify:** indisponível (nenhum namespace/tool encontrado). Não simulado.

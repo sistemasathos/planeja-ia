@@ -522,7 +522,7 @@ Um 502 em texto puro `error code: 502` com servidor de borda da Cloudflare é o 
 
 `vps-worker/src/server.js`. Fastify, limite de body 4 MB. `GET /health` é público e devolve `{ ok, service: "planeja-m2a-worker", build, revalidar_saldo_envio, uptime_s }`. O `build` vem de `src/build-info.js`.
 
-`config.js` exige, na subida, `M2A_BASE_URL`, `M2A_USERNAME`, `M2A_PASSWORD`, `SHARED_SECRET`. Sem uma delas o processo nem escuta. `PORT` padrão 8080. `HOST` padrão no código é `0.0.0.0`. No PC que fica ligado, o túnel aponta para `127.0.0.1:8080` e a porta não é aberta no roteador. `M2A_MAX_CONCURRENCY` padrão 2. `GEMINI_API_KEY` é opcional. `M2A_REVALIDAR_SALDO=1` liga a rechecagem de saldo dentro do envio.
+`config.js` exige, na subida, `M2A_BASE_URL`, `M2A_USERNAME`, `M2A_PASSWORD`, `SHARED_SECRET`. Sem uma delas o processo nem escuta. `PORT` padrão 8080. `HOST` padrão no código é `127.0.0.1`. No PC que fica ligado, o túnel aponta para `127.0.0.1:8080` e a porta não é aberta no roteador. `M2A_MAX_CONCURRENCY` padrão 2. `GEMINI_API_KEY` é opcional. `M2A_REVALIDAR_SALDO=1` liga a rechecagem de saldo dentro do envio.
 
 Login no portal (`vps-worker/src/m2a-client.js`): GET em `/usuario/login/` com perfil `1`. Neste portal esse caminho responde 301 para `/autenticacao/login/`. O POST vai para a URL final do formulário, com `perfil`, `csrfmiddlewaretoken`, `username`, `password`. Se a URL final continua sendo a página de login, a exceção é `M2A_LOGIN_FAILED` com status, URL e o texto de `.errorlist` / `.alert` / `.help-block` quando existe. Isso é credencial ou CSRF recusado, não falta de rede. O log escreve o usuário e esconde a senha. Timeout do axios: 60 s.
 
