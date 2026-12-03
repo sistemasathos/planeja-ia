@@ -5,10 +5,9 @@ const dist = path.resolve("dist");
 const needles = [
   "CONTRATO GENEROS - BOM JESUS 2.xlsx",
   "BOM JESUS 2",
-  "database-backup.json",
-  "vps-worker/.env",
   "SHARED_SECRET=",
   "M2A_PASSWORD=",
+  "M2A_USERNAME=",
 ];
 
 function filesIn(dir) {

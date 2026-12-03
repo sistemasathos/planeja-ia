@@ -1,7 +1,7 @@
 // Lista de inclusão do manifesto embutido no navegador.
 // O código e as migrações ficam no Git. O ZIP administrativo leva tabelas
 // pela função system-export, não uma cópia do repositório.
-export const ALLOWED_PROJECT_FILES = [];
+export const ALLOWED_PROJECT_FILES: readonly string[] = [];
 
 const BLOCKED_DIRECTORIES = new Set([
   ".git",
@@ -27,7 +27,7 @@ const BLOCKED_EXTENSIONS = [
   ".zip",
 ];
 
-export function isForbiddenProjectPath(relativePath) {
+export function isForbiddenProjectPath(relativePath: string): boolean {
   const normalized = String(relativePath ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
   if (!normalized || normalized.includes("..")) return true;
   const parts = normalized.split("/");
@@ -39,7 +39,10 @@ export function isForbiddenProjectPath(relativePath) {
   return BLOCKED_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 
-export function buildProjectManifest(allowlist, readFile) {
+export function buildProjectManifest(
+  allowlist: readonly string[],
+  readFile: (relativePath: string) => Buffer,
+) {
   const entries = [];
   for (const relativePath of allowlist) {
     if (isForbiddenProjectPath(relativePath)) {
@@ -48,7 +51,7 @@ export function buildProjectManifest(allowlist, readFile) {
     const content = readFile(relativePath);
     entries.push({
       path: relativePath,
-      encoding: "base64",
+      encoding: "base64" as const,
       content: content.toString("base64"),
       size: content.byteLength,
     });

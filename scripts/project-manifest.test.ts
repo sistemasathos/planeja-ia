@@ -4,7 +4,7 @@ import {
   ALLOWED_PROJECT_FILES,
   buildProjectManifest,
   isForbiddenProjectPath,
-} from "./project-manifest.mjs";
+} from "./project-manifest.ts";
 
 const forbidden = [
   "CONTRATO GENEROS - BOM JESUS 2.xlsx",

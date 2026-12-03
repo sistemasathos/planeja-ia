@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import fs from "fs";
 import path from "path";
-import { ALLOWED_PROJECT_FILES, buildProjectManifest } from "./scripts/project-manifest.mjs";
+import { ALLOWED_PROJECT_FILES, buildProjectManifest } from "./scripts/project-manifest.ts";
 
 const projectRoot = path.resolve(process.cwd());
 const packageJsonPath = path.join(projectRoot, "package.json");
