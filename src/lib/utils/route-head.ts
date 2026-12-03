@@ -1,7 +1,7 @@
 // Helper to produce per-route SEO head metadata (title, description,
 // canonical, og:*, twitter:*) for TanStack Start routes.
 
-const SITE_URL = "https://sistemasathos.github.io/planeja-ia";
+const SITE_URL = "https://planeja.sistemasathos.com";
 const BRAND = "PLANEJA-IA";
 
 export interface RouteHeadInput {

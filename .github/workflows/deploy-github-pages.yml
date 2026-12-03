@@ -29,7 +29,7 @@ jobs:
 
       - name: Build SPA
         env:
-          VITE_BASE_PATH: /planeja-ia/
+          VITE_BASE_PATH: /
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_RELATORIO_ORGAO: ${{ vars.VITE_RELATORIO_ORGAO }}

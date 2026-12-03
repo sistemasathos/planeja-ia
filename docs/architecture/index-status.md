@@ -1,6 +1,6 @@
 # Status da indexação
 
-**Data:** 2026-12-03 (lote de contratos, aviso de quantidade ou valor; Pages permanece em /planeja-ia/)  
+**Data:** 2026-12-03 (lote de contratos, aviso de quantidade ou valor e base / em planeja.sistemasathos.com)  
 **Graphify:** indisponível (nenhum namespace/tool encontrado). Não simulado.
 
 ## Método

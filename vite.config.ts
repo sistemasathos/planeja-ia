@@ -77,7 +77,7 @@ function collectProjectFiles(dir: string): ProjectFileManifestEntry[] {
 
 const projectFileManifest = collectProjectFiles(projectRoot);
 
-// GitHub Pages: defina VITE_BASE_PATH=/nome-do-repo/ no CI (ex.: /planeja-ia/).
+// Domínio próprio na raiz: VITE_BASE_PATH=/ no CI. Em project site sem domínio, use /planeja-ia/.
 const base = process.env.VITE_BASE_PATH || "/";
 
 export default defineConfig({
