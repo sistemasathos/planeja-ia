@@ -36,7 +36,7 @@ sequenceDiagram
 
 1. Hook em `features/*/hooks` define `useQuery` / `useMutation` com `supabase.from(...)` ou `.rpc(...)`.
 2. Erros não silenciosos propagam para `handleGlobalError` (toast global), salvo `meta.silent`.
-3. Mutations relevantes chamam `logAudit` (`lib/audit.ts`) onde implementado.
+3. Mutations relevantes chamam `logAuditOuAvisa` (`lib/audit.ts`). O banco grava o ator da sessão e o horário. Falha dessa gravação aparece na tela e não é tratada como sucesso da auditoria.
 
 ## 4. Sincronizar processo M2A → Planeja
 
@@ -52,7 +52,7 @@ sequenceDiagram
 3. Worker emite eventos de etapa; client reemite `CustomEvent` `M2A_PROGRESS` na `window`.
 4. Componentes escutam progresso (`listenM2AProgress`, trackers globais).
 5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`). O aviso "controle contratual deve ser realizado por Quantidade ou por Valor" não entra em `errosParciais` (`isIgnorableInformative` em `vps-worker/src/m2a/utils.js`); o envio segue até `concluido` com `documentosM2A`. Uma rejeição real continua erro.
-6. Na lista, **Sincronizar** com `m2a_contrato_id` usa a mesma leitura da ficha (`fetchSincronizarContrato` em `useSincronizarContratoM2A`): itens, documentos e status sucesso. Sem id, faz o envio completo. O listener da lista só grava o envio completo. **Alterar em lote** (⋯) grava objeto, preposto, fiscal, gestor (`contrato_atores`) ou status de envio; Pendente e Sucesso limpam `ultimo_erro_m2a`. O filtro de secretaria agrupa as dotações pela sigla.
+6. Na lista, **Sincronizar** com `m2a_contrato_id` usa a mesma leitura da ficha (`fetchSincronizarContrato` em `useSincronizarContratoM2A`): itens, documentos e status sucesso. Sem id, faz o envio completo. O listener da lista só grava o envio completo. **Alterar em lote** (⋯) grava objeto, preposto, fiscal, gestor (`contrato_atores`) ou status de envio; Pendente e Sucesso limpam `ultimo_erro_m2a`. O filtro de secretaria lista o nome, sem sigla e sem dotação. O cadastro manual continua na sigla, porque a numeração usa `secretarias.numero`.
 
 **Cancelamento:** função retornada por `sendToM2A` aborta `AbortController`, worker detecta fechamento SSE.
 
@@ -84,9 +84,9 @@ sequenceDiagram
 
 ## 10. Export / backup sistema
 
-- Client `lib/system-export.ts` chama edge `system-export` por grupo de tabelas.
-- Usuário ou cron (header `x-cron-secret`) monta ZIP no client.
-- Paralelo offline: `database/*.json` + `tools/sync-database-from-backup.mjs`.
+- Client `lib/system-export.ts` pede um grupo por vez. A função grava o JSON em `system-backups` e devolve uma URL assinada de 60s. O navegador baixa esse arquivo e não monta as linhas nem o base64.
+- O cron usa a expressão de `inventory.json` (`0 21 * * *`, exibida como 21:00 UTC) e grava `latest/backup.json` com checksum. Classificação em `docs/operations/backup-inventory.md`.
+- O importador lê a mesma ordem. Paralelo offline: `database/*.json` + `tools/import-database.mjs`.
 
 ## 11. Download documentos M2A
 

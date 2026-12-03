@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProgress } from "@/contexts/ProgressContext";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { readWorkbook, analisar, type AnaliseIRP } from "@/lib/irp";
 import type { UnidadeIrp } from "../lib";
 import { useIrpSalvarResultado } from "./useIrpSalvarResultado";
@@ -126,7 +126,7 @@ export function useIrpUploadAnalise({
                 ),
               };
             });
-            await logAudit({
+            await logAuditOuAvisa({
               action: "irp_analyze",
               entityType: "irp_job",
               entityId: jobId,

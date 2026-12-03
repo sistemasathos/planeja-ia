@@ -1955,6 +1955,177 @@ export type Database = {
           },
         ]
       }
+      cadastro_secretarias: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          nome_chave: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          nome_chave: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          nome_chave?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      dominio_pendencias: {
+        Row: {
+          atualizado_em: string
+          classe: string
+          detalhe: string | null
+          id: string
+          secretaria_id: string
+        }
+        Insert: {
+          atualizado_em?: string
+          classe: string
+          detalhe?: string | null
+          id?: string
+          secretaria_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          classe?: string
+          detalhe?: string | null
+          id?: string
+          secretaria_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dominio_pendencias_secretaria_id_fkey"
+            columns: ["secretaria_id"]
+            isOneToOne: false
+            referencedRelation: "secretarias"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      dotacoes: {
+        Row: {
+          cadastro_secretaria_id: string | null
+          complemento_nome: string | null
+          created_at: string
+          id: string
+          m2a_dot_id: string | null
+          m2a_dot_orgao_id: string | null
+          m2a_fiscal_codigo: string | null
+          m2a_gestor_codigo: string | null
+          m2a_ref_coluna: number | null
+          mapeada: boolean
+          numero: number | null
+          origem: string
+          secretaria_id: string
+          sigla: string | null
+          texto: string | null
+          unidade_orcamentaria_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          cadastro_secretaria_id?: string | null
+          complemento_nome?: string | null
+          created_at?: string
+          id?: string
+          m2a_dot_id?: string | null
+          m2a_dot_orgao_id?: string | null
+          m2a_fiscal_codigo?: string | null
+          m2a_gestor_codigo?: string | null
+          m2a_ref_coluna?: number | null
+          numero?: number | null
+          origem?: string
+          secretaria_id: string
+          sigla?: string | null
+          texto?: string | null
+          unidade_orcamentaria_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cadastro_secretaria_id?: string | null
+          complemento_nome?: string | null
+          created_at?: string
+          id?: string
+          m2a_dot_id?: string | null
+          m2a_dot_orgao_id?: string | null
+          m2a_fiscal_codigo?: string | null
+          m2a_gestor_codigo?: string | null
+          m2a_ref_coluna?: number | null
+          numero?: number | null
+          origem?: string
+          secretaria_id?: string
+          sigla?: string | null
+          texto?: string | null
+          unidade_orcamentaria_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dotacoes_cadastro_secretaria_id_fkey"
+            columns: ["cadastro_secretaria_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_secretarias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dotacoes_secretaria_id_fkey"
+            columns: ["secretaria_id"]
+            isOneToOne: true
+            referencedRelation: "secretarias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "dotacoes_unidade_orcamentaria_id_fkey"
+            columns: ["unidade_orcamentaria_id"]
+            isOneToOne: false
+            referencedRelation: "unidades_orcamentarias"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      unidades_orcamentarias: {
+        Row: {
+          cadastro_secretaria_id: string
+          created_at: string
+          id: string
+          m2a_orgao_id: string | null
+          m2a_uo_id: string
+          updated_at: string
+        }
+        Insert: {
+          cadastro_secretaria_id: string
+          created_at?: string
+          id?: string
+          m2a_orgao_id?: string | null
+          m2a_uo_id: string
+          updated_at?: string
+        }
+        Update: {
+          cadastro_secretaria_id?: string
+          created_at?: string
+          id?: string
+          m2a_orgao_id?: string | null
+          m2a_uo_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "unidades_orcamentarias_cadastro_secretaria_id_fkey"
+            columns: ["cadastro_secretaria_id"]
+            isOneToOne: false
+            referencedRelation: "cadastro_secretarias"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       secretarias: {
         Row: {
           ativa: boolean
@@ -2095,6 +2266,18 @@ export type Database = {
         Args: { p_token_hash: string }
         Returns: string
       }
+      registrar_auditoria: {
+        Args: {
+          p_action: string
+          p_entity_id?: string | null
+          p_entity_type: string
+          p_payload?: Json
+          p_user_agent?: string | null
+        }
+        Returns: string
+      }
+      backfill_dominio_orcamentario: { Args: never; Returns: Json }
+      reconciliar_dominio_orcamentario: { Args: never; Returns: Json }
       dedupe_m2a_itens: { Args: { p_processo_id: string }; Returns: number }
       equipe_usuarios: {
         Args: never

@@ -24,7 +24,7 @@ import {
 } from"@/components/ui/alert-dialog";
 import { Trash2, Plus, Shield, UserCog, UserCheck } from"lucide-react";
 import { notify } from"@/lib/notify";
-import { logAudit } from"@/lib/audit";
+import { logAuditOuAvisa } from"@/lib/audit";
 import { formatCPF, isValidCPF, onlyDigits } from"@/lib/utils/cpf";
 
 type Ator = {
@@ -106,11 +106,15 @@ export function AtoresEditor({
  });
  setSaving(false);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"create",
  entityType:"contrato_ator",
  entityId: contratoId,
- payload: form,
+ payload: {
+ tipo: form.tipo,
+ nome: form.nome.trim(),
+ portaria: form.portaria.trim() || null,
+ },
  });
  setForm({
  tipo:"fiscal_suplente",
@@ -130,7 +134,7 @@ export function AtoresEditor({
  .delete()
  .eq("id", id);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"delete",
  entityType:"contrato_ator",
  entityId: id,

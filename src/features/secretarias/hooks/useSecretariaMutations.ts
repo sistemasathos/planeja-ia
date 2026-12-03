@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import type { M2AServidor } from "@/hooks/useM2ACatalog";
 import {
   EMPTY_SELECT_VALUE,
@@ -86,12 +86,14 @@ export function useSecretariaMutations(
           secretariaId = data?.id ?? null;
         }
 
+        let contatosAtualizados = false;
         if (secretariaId) {
           try {
             await syncSecretariaCpfs(secretariaId, {
               fiscal: trimOrNull(editing.m2a_fiscal_cpf),
               gestor: trimOrNull(editing.m2a_gestor_cpf),
             });
+            contatosAtualizados = true;
           } catch (e) {
             notify.error("Secretaria salva, mas CPFs não foram atualizados.", {
               description: (e as Error).message,
@@ -99,11 +101,14 @@ export function useSecretariaMutations(
           }
         }
 
-        await logAudit({
+        await logAuditOuAvisa({
           action: editing.id ? "update" : "insert",
           entityType: "secretaria",
           entityId: secretariaId,
-          payload,
+          payload: {
+            ...payload,
+            ...(contatosAtualizados ? { contatos_atualizados: true } : {}),
+          },
         });
 
         notify.success("Secretaria salva.");
@@ -181,23 +186,30 @@ export function useSecretariaMutations(
             : actorPatch("m2a_gestor", gestor)),
         };
 
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("secretarias")
           .update(payload as any)
-          .in("id", ids);
+          .in("id", ids)
+          .select("id");
 
         if (error) {
           notify.error(error.message);
           return false;
         }
+        const gravados = (data ?? []).map((row) => row.id);
+        if (gravados.length === 0) {
+          notify.error("Nenhuma dotação foi alterada.");
+          return false;
+        }
 
+        let contatosAtualizados = false;
         if (
           groupForm.fiscalM2AId !== KEEP_SELECT_VALUE ||
           groupForm.gestorM2AId !== KEEP_SELECT_VALUE
         ) {
           try {
             await Promise.all(
-              ids.map((id) =>
+              gravados.map((id) =>
                 syncSecretariaCpfs(id, {
                   ...(groupForm.fiscalM2AId === KEEP_SELECT_VALUE
                     ? {}
@@ -208,6 +220,7 @@ export function useSecretariaMutations(
                 }),
               ),
             );
+            contatosAtualizados = true;
           } catch (e) {
             notify.error("Grupo salvo, mas CPFs não foram atualizados.", {
               description: (e as Error).message,
@@ -215,15 +228,19 @@ export function useSecretariaMutations(
           }
         }
 
-        await logAudit({
+        await logAuditOuAvisa({
           action: "bulk_update",
           entityType: "secretaria_grupo",
-          entityId: groupEditing.key,
-          payload: { ...payload, registros: ids.length },
+          payload: {
+            ids: gravados,
+            grupo: groupEditing.key,
+            campos: Object.keys(payload),
+            ...(contatosAtualizados ? { contatos_atualizados: true } : {}),
+          },
         });
 
         notify.success(
-          `${ids.length} dotação(ões) atualizada(s) para ${groupEditing.title}.`,
+          `${gravados.length} dotação(ões) atualizada(s) para ${groupEditing.title}.`,
         );
         invalidate();
         return true;
@@ -249,7 +266,7 @@ export function useSecretariaMutations(
           return false;
         }
 
-        await logAudit({
+        await logAuditOuAvisa({
           action: "delete",
           entityType: "secretaria",
           entityId: deleting.id,

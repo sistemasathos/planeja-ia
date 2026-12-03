@@ -18,11 +18,17 @@ export async function createApp() {
     bodyLimit: 4 * 1024 * 1024,
   });
 
+  const registeredRoutes = [];
+  app.addHook("onRoute", (route) => {
+    const methods = Array.isArray(route.method) ? route.method : [route.method];
+    for (const method of methods) registeredRoutes.push({ method, url: route.url });
+  });
+  app.decorate("registeredRoutes", registeredRoutes);
+
   app.get("/health", async () => ({
     ok: true,
     service: "planeja-m2a-worker",
     build: WORKER_BUILD,
-    revalidar_saldo_envio: process.env.M2A_REVALIDAR_SALDO === "1",
     uptime_s: Math.round(process.uptime()),
   }));
 

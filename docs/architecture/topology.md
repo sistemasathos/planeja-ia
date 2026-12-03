@@ -44,7 +44,7 @@ Valores reais ficam fora do Git. A tabela lista só o nome, o arquivo de exemplo
 | `M2A_WORKER_URL`, `M2A_WORKER_SHARED_SECRET` | secrets da Edge Function | `supabase/functions/m2a-proxy/index.ts` |
 | `BACKUP_CRON_SECRET` | secret da função `system-export` | `supabase/functions/system-export/index.ts` |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | injetados pelo runtime da função | `m2a-proxy`, `trusted-device`, `system-export` |
-| `BACKEND_URL`, `BACKEND_SERVICE_KEY` | ambiente do script de importação | `tools/import-database.mjs` e o script gerado de restauração |
+| `BACKEND_URL`, `BACKEND_SERVICE_KEY` | ambiente do script de importação | `tools/import-database.mjs` com `--apply`. A chave anon não entra |
 
 `M2A_WORKER_SHARED_SECRET` e `SHARED_SECRET` são o mesmo segredo nos dois lados. O navegador não recebe esse valor.
 

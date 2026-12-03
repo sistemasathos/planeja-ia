@@ -29,11 +29,12 @@ import {
 } from "@/components/ui/sheet";
 import { VisuallyHidden } from "@radix-ui/react-visually-hidden";
 import { CommandPalette } from "@/components/layout/CommandPalette";
-import { exportFullSystem, setupDailyBackup } from "@/lib/system-export";
+import { BACKUP_SCHEDULE_LABEL, exportFullSystem, setupDailyBackup } from "@/lib/system-export";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { M2AConnectionIndicator } from "@/contexts/M2AConnectionProvider";
 import { APP_NAV, isNavItemActive } from "@/components/layout/nav-config";
 import { useNomeUsuario } from "@/features/perfil/hooks";
 import { iniciais } from "@/features/perfil/lib";
@@ -274,7 +275,7 @@ export function AppShell({
     setExportingSystem(true);
     setExportStep("Iniciando...");
     const toastId = notify.loading("Exportando sistema...", {
-      description: "Coletando tabelas (base, processos, IRP, contratos, importação, M2A, tarefas e logs)",
+      description: "Coletando tabelas e o índice dos arquivos",
     });
     try {
       const result = await exportFullSystem((step, current, total) => {
@@ -284,11 +285,11 @@ export function AppShell({
           description: step,
         });
       });
-      const summary = `${result.files} arquivos do pacote${result.databaseIncluded ? " e tabelas" : ""}.`;
+      const summary = `${result.sizeBytes} bytes. Checksum ${result.checksum}.`;
       if (result.incomplete) {
         notify.warning("Exportação incompleta", {
           id: toastId,
-          description: `${summary} ${result.warnings.length} aviso(s) no relatório.`,
+          description: `${summary} ${result.warnings.length} aviso(s).`,
         });
       } else {
         notify.success("Exportação administrativa concluída", {
@@ -309,9 +310,9 @@ export function AppShell({
 
   async function handleSetupDailyBackup() {
     try {
-      await setupDailyBackup();
+      const scheduled = await setupDailyBackup();
       notify.success("Backup diário agendado", {
-        description: "Será executado todos os dias às 23:55 (UTC).",
+        description: `Será executado todos os dias às ${scheduled.scheduled_at ?? BACKUP_SCHEDULE_LABEL}.`,
       });
     } catch (error) {
       notify.error("Falha ao agendar backup diário", {
@@ -467,6 +468,7 @@ export function AppShell({
               </button>
             </div>
             <div className="flex items-center justify-end gap-1.5">
+              <M2AConnectionIndicator />
               <ThemeToggle />
               <Button
                 size="icon"
@@ -515,7 +517,7 @@ export function AppShell({
                   type="button"
                   onClick={handleSetupDailyBackup}
                   className="inline-flex h-6 items-center rounded-md px-1.5 text-[10.5px] font-medium opacity-60 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100"
-                  title="Agendar backup automático diário (23:55 UTC) — substitui o arquivo anterior no bucket system-backups"
+                  title={`Agendar backup automático diário (${BACKUP_SCHEDULE_LABEL}) — substitui o arquivo anterior no bucket system-backups`}
                 >
                   Agendar backup diário
                 </button>

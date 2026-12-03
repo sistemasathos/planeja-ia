@@ -1,13 +1,11 @@
 import { config } from "./config.js";
-import { verifyLegacy, verifyV1 } from "./hmac.js";
+import { canonicalPathAndQuery, verifyLegacy, verifyV1 } from "./hmac.js";
+import { StoreUnavailable } from "./replay-store.js";
 
-function requestPath(req) {
-  const url = String(req.url || "");
-  const q = url.indexOf("?");
-  const path = q === -1 ? url : url.slice(0, q);
-  const query = q === -1 ? "" : url.slice(q);
-  if (path.length > 1 && path.endsWith("/")) return `${path.slice(0, -1)}${query}`;
-  return url;
+function secretForKey(keyId) {
+  if (keyId === "current") return config.sharedSecret;
+  if (keyId === "previous") return config.sharedSecretPrevious;
+  return null;
 }
 
 /**
@@ -26,16 +24,29 @@ export async function hmacPreHandler(req, reply) {
 
   const raw = typeof req.rawBody === "string" ? req.rawBody : "";
   const version = String(req.headers["x-signature-version"] || "");
-  const failure = version === "v1"
-    ? verifyV1(config.sharedSecret, {
-        timestamp: ts,
-        nonce: req.headers["x-nonce"],
-        method: req.method,
-        path: requestPath(req),
-        contentType: raw ? "application/json" : "",
-        rawBody: raw,
-      }, sig)
-    : verifyLegacy(config.sharedSecret, ts, raw, sig);
+  const keyId = String(req.headers["x-key-id"] || "current");
+  if (version === "v1" && !secretForKey(keyId)) {
+    return reply.code(401).send({ error: "unknown_key" });
+  }
+  let failure;
+  try {
+    failure = version === "v1"
+      ? await verifyV1(secretForKey(keyId), {
+          keyId,
+          timestamp: ts,
+          nonce: req.headers["x-nonce"],
+          method: req.method,
+          path: canonicalPathAndQuery(req.url),
+          contentType: raw ? "application/json" : "",
+          rawBody: raw,
+        }, sig)
+      : await verifyLegacy(config.sharedSecret, ts, raw, sig);
+  } catch (err) {
+    if (err instanceof StoreUnavailable || err?.code === "replay_store_unavailable") {
+      return reply.code(503).send({ error: "replay_store_unavailable" });
+    }
+    throw err;
+  }
 
   if (failure) return reply.code(401).send({ error: failure });
 }

@@ -86,7 +86,7 @@ import {
   Ban,
 } from"lucide-react";
 import { notify } from"@/lib/notify";
-import { logAudit } from"@/lib/audit";
+import { logAuditOuAvisa } from"@/lib/audit";
 import { normalizeContratoBase } from"@/lib/utils/normalize";
 import { getNextContratoNumbers } from"@/lib/contrato-numbering";
 import { downloadCSV } from"@/lib/export";
@@ -109,7 +109,7 @@ import {
   type CampoEdicaoLote,
   type StatusEnvioLote,
 } from "@/features/contratos/useLoteContratos";
-import { agruparSecretarias } from "@/features/perfil/lib";
+import { agruparSecretarias, mesclarFiltroPorNome } from "@/features/perfil/lib";
 
 export const Route = createFileRoute("/_authenticated/contratos")({
  component: Page,
@@ -249,10 +249,37 @@ function Page() {
  () => agruparSecretarias(secretarias ?? []),
  [secretarias],
  );
+ const { data: cadastroFiltro } = useQuery({
+ queryKey: ["cadastro-secretarias-filtro"],
+ enabled: !isDetailRoute,
+ queryFn: async () => {
+ const [cadastros, dotacoes] = await Promise.all([
+ supabase.from("cadastro_secretarias").select("id, nome"),
+ supabase.from("dotacoes").select("cadastro_secretaria_id, secretaria_id"),
+ ]);
+ if (cadastros.error || dotacoes.error) return null;
+ const idsPorCadastro = new Map<string, string[]>();
+ for (const dotacao of dotacoes.data ?? []) {
+ if (!dotacao.cadastro_secretaria_id) continue;
+ const atual = idsPorCadastro.get(dotacao.cadastro_secretaria_id) ?? [];
+ atual.push(dotacao.secretaria_id);
+ idsPorCadastro.set(dotacao.cadastro_secretaria_id, atual);
+ }
+ return (cadastros.data ?? []).map((cadastro) => ({
+ id: cadastro.id,
+ nome: cadastro.nome,
+ secretariaIds: idsPorCadastro.get(cadastro.id) ?? [],
+ }));
+ },
+ });
+ const filtroPorNome = useMemo(
+ () => mesclarFiltroPorNome(secretarias ?? [], cadastroFiltro ?? null),
+ [secretarias, cadastroFiltro],
+ );
  const idsFiltro =
  secFilter === "__all"
  ? []
- : (secretariasAgrupadas.find((s) => s.id === secFilter)?.ids ?? []);
+ : (filtroPorNome.find((s) => s.id === secFilter)?.ids ?? []);
 
  const { data: contratosPageData, isLoading } = useQuery({
  queryKey: ["contratos", debouncedSearch, secFilter, idsFiltro.join(","), m2aFilter, pubFilter, contratosPage, contratosPageSize],
@@ -373,7 +400,7 @@ function Page() {
  .select()
  .single();
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"create",
  entityType:"contrato",
  entityId: data.id,
@@ -399,7 +426,7 @@ function Page() {
  .update({ deleted_at: new Date().toISOString() })
  .eq("id", c.id);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"delete",
  entityType:"contrato",
  entityId: c.id,
@@ -436,7 +463,7 @@ function Page() {
  .eq("id", c.id);
  if (error) return notify.error(error.message);
  patchContratoLocal(c.id, patch);
- await logAudit({
+ await logAuditOuAvisa({
  action:"update",
  entityType:"contrato",
  entityId: c.id,
@@ -457,7 +484,7 @@ function Page() {
  .eq("id", c.id);
  if (error) return notify.error(error.message);
  patchContratoLocal(c.id, { impresso_assinado: next });
- await logAudit({
+ await logAuditOuAvisa({
  action:"update",
  entityType:"contrato",
  entityId: c.id,
@@ -470,17 +497,20 @@ function Page() {
  async function handleBulkDelete() {
  const ids = Array.from(selected);
  if (!ids.length) return;
- const { error } = await supabase
+ const { data, error } = await supabase
  .from("contratos")
  .update({ deleted_at: new Date().toISOString() })
- .in("id", ids);
+ .in("id", ids)
+ .select("id");
  if (error) return notify.error(error.message);
- await Promise.all(
- ids.map((id) =>
- logAudit({ action:"delete", entityType:"contrato", entityId: id }),
- ),
- );
- notify.success(`${ids.length} contrato(s) excluído(s)`);
+ const gravados = (data ?? []).map((row) => row.id);
+ if (gravados.length === 0) return notify.error("Nenhum contrato foi excluído.");
+ await logAuditOuAvisa({
+ action:"delete",
+ entityType:"contrato",
+ payload: { ids: gravados },
+ });
+ notify.success(`${gravados.length} contrato(s) excluído(s)`);
  setSelected(new Set());
  setBulkOpen(false);
  qc.invalidateQueries({ queryKey: ["contratos"] });
@@ -893,9 +923,9 @@ function Page() {
  </SelectTrigger>
  <SelectContent>
  <SelectItem value="__all">Todas</SelectItem>
- {secretariasAgrupadas.map((s) => (
+ {filtroPorNome.map((s) => (
  <SelectItem key={s.id} value={s.id}>
- {s.sigla} — {s.label}
+ {s.nome}
  </SelectItem>
  ))}
  </SelectContent>

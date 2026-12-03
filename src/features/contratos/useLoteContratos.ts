@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { useProgress } from "@/contexts/ProgressContext";
 import {
   buildM2AContractPayload,
@@ -391,6 +391,7 @@ export function useLoteContratos() {
         notify.error("Informe o valor da alteração.");
         return false;
       }
+      const alterados: string[] = [];
       try {
         if (campo === "status_envio") {
           if (!STATUS_ENVIO_LOTE.includes(texto as StatusEnvioLote)) {
@@ -403,11 +404,16 @@ export function useLoteContratos() {
               ? { status_envio_m2a: status }
               : { status_envio_m2a: status, ultimo_erro_m2a: null };
           for (let i = 0; i < ids.length; i += 40) {
-            const { error } = await supabase.from("contratos").update(patch).in("id", ids.slice(i, i + 40));
+            const { data, error } = await supabase
+              .from("contratos")
+              .update(patch)
+              .in("id", ids.slice(i, i + 40))
+              .select("id");
             if (error) throw new Error(error.message);
+            for (const row of data ?? []) alterados.push(row.id);
           }
         } else if (campo === "gestor") {
-          await gravarAtores(ids, "gestor", texto);
+          await gravarAtores(ids, "gestor", texto, alterados);
         } else {
           const patch =
             campo === "objeto"
@@ -416,25 +422,41 @@ export function useLoteContratos() {
                 ? { preposto: texto, updated_at: new Date().toISOString() }
                 : { fiscal: texto, updated_at: new Date().toISOString() };
           for (let i = 0; i < ids.length; i += 40) {
-            const { error } = await supabase
+            const { data, error } = await supabase
               .from("contratos")
               .update(patch)
-              .in("id", ids.slice(i, i + 40));
+              .in("id", ids.slice(i, i + 40))
+              .select("id");
             if (error) throw new Error(error.message);
+            for (const row of data ?? []) alterados.push(row.id);
           }
           if (campo === "preposto" || campo === "fiscal") {
-            await gravarAtores(ids, campo, texto);
+            await gravarAtores(alterados, campo, texto, []);
           }
         }
-        await logAudit({
+        const gravados = [...new Set(alterados)];
+        if (gravados.length === 0) {
+          notify.error("Nenhum contrato foi alterado.");
+          return false;
+        }
+        await logAuditOuAvisa({
           action: "contratos.edicao_lote",
           entityType: "contrato",
-          payload: { ids, campo },
+          payload: { ids: gravados, campo },
         });
         await qc.invalidateQueries({ queryKey: ["contratos"] });
-        notify.success(`${ids.length} contrato(s) atualizado(s).`);
+        notify.success(`${gravados.length} contrato(s) atualizado(s).`);
         return true;
       } catch (error) {
+        const gravados = [...new Set(alterados)];
+        if (gravados.length > 0) {
+          await logAuditOuAvisa({
+            action: "contratos.edicao_lote",
+            entityType: "contrato",
+            payload: { ids: gravados, campo, interrompido: true },
+          });
+          await qc.invalidateQueries({ queryKey: ["contratos"] });
+        }
         const motivo = error instanceof Error ? error.message : "Falha ao alterar os contratos.";
         notify.error("Não foi possível alterar em lote.", { description: motivo });
         return false;
@@ -446,7 +468,12 @@ export function useLoteContratos() {
   return { sincronizando, sincronizar, cancelarSincronizacao, alterarEmLote };
 }
 
-async function gravarAtores(ids: string[], tipo: "preposto" | "fiscal" | "gestor", nome: string) {
+async function gravarAtores(
+  ids: string[],
+  tipo: "preposto" | "fiscal" | "gestor",
+  nome: string,
+  escritos: string[],
+) {
   const existentes: { id: string; contrato_id: string }[] = [];
   for (let i = 0; i < ids.length; i += 40) {
     const slice = ids.slice(i, i + 40);
@@ -461,11 +488,13 @@ async function gravarAtores(ids: string[], tipo: "preposto" | "fiscal" | "gestor
   if (existentes.length > 0) {
     for (let i = 0; i < existentes.length; i += 40) {
       const slice = existentes.slice(i, i + 40).map((row) => row.id);
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("contrato_atores")
         .update({ nome, updated_at: new Date().toISOString() })
-        .in("id", slice);
+        .in("id", slice)
+        .select("contrato_id");
       if (error) throw new Error(error.message);
+      for (const row of data ?? []) escritos.push(row.contrato_id);
     }
   }
   const comAtor = new Set(existentes.map((row) => row.contrato_id));
@@ -476,5 +505,6 @@ async function gravarAtores(ids: string[], tipo: "preposto" | "fiscal" | "gestor
       slice.map((contrato_id) => ({ contrato_id, tipo, nome })),
     );
     if (error) throw new Error(error.message);
+    escritos.push(...slice);
   }
 }

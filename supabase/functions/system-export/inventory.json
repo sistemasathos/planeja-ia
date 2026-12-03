@@ -1,15 +1,18 @@
 {
   "product": "exportacao_administrativa",
+  "schema_version": "20261203160000",
+  "app_version": "1.8.17",
   "file_content_included": false,
+  "cron": { "expression": "0 21 * * *" },
   "group_order": [
     "base",
     "processos",
+    "arquivos",
     "irp",
     "contratos",
     "importacao",
     "m2a",
     "tarefas",
-    "arquivos",
     "logs"
   ],
   "groups": {

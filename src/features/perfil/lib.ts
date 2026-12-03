@@ -73,6 +73,96 @@ export function nomeSecretaria(nome: string): string {
   return base;
 }
 
+/** Chave do filtro: nome antes de " - ", espaços colapsados, maiúsculas. */
+export function chaveNomeSecretaria(nome: string | null | undefined): string {
+  return nomeSecretaria(nome ?? "").replace(/\s+/g, " ").trim().toUpperCase();
+}
+
+export type CadastroFiltro = {
+  id: string;
+  nome: string;
+  secretariaIds: string[];
+};
+
+export type OpcaoFiltroSecretaria = {
+  id: string;
+  nome: string;
+  ids: string[];
+};
+
+/**
+ * Uma opção por nome. Com cadastro carregado, o id e o texto vêm da tabela.
+ * Os ids são as linhas de secretarias ainda carregadas, inclusive as gravadas
+ * depois do último backfill. Nome vazio fica de fora.
+ */
+export function mesclarFiltroPorNome(
+  linhas: { id: string; nome: string }[],
+  cadastros: CadastroFiltro[] | null,
+): OpcaoFiltroSecretaria[] {
+  const grupos = new Map<string, { id: string; nome: string }[]>();
+  for (const linha of linhas) {
+    const chave = chaveNomeSecretaria(linha.nome);
+    if (!chave) continue;
+    const atual = grupos.get(chave);
+    if (atual) atual.push(linha);
+    else grupos.set(chave, [linha]);
+  }
+
+  const porChave = new Map<string, CadastroFiltro>();
+  for (const cadastro of cadastros ?? []) {
+    const chave = chaveNomeSecretaria(cadastro.nome);
+    if (chave && !porChave.has(chave)) porChave.set(chave, cadastro);
+  }
+
+  const opcoes: OpcaoFiltroSecretaria[] = [];
+  for (const [chave, grupo] of grupos) {
+    const nomes = grupo.map((linha) => nomeSecretaria(linha.nome).replace(/\s+/g, " ").trim());
+    nomes.sort((a, b) => a.length - b.length || a.localeCompare(b, "pt-BR"));
+    const cadastro = porChave.get(chave);
+    const ids: string[] = [];
+    for (const linha of grupo) {
+      if (!ids.includes(linha.id)) ids.push(linha.id);
+    }
+    opcoes.push({
+      id: `nome:${chave}`,
+      nome: cadastro?.nome.trim() || nomes[0] || chave,
+      ids,
+    });
+  }
+  opcoes.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  return opcoes;
+}
+
+export function classesPendenciaSecretaria(linha: {
+  nome: string;
+  m2a_uo_id?: string | null;
+  m2a_dot_id?: string | null;
+}): Array<"sem_nome" | "sem_uo" | "sem_dotacao"> {
+  const classes: Array<"sem_nome" | "sem_uo" | "sem_dotacao"> = [];
+  if (!chaveNomeSecretaria(linha.nome)) classes.push("sem_nome");
+  if (!linha.m2a_uo_id?.trim()) classes.push("sem_uo");
+  if (!linha.m2a_dot_id?.trim()) classes.push("sem_dotacao");
+  return classes;
+}
+
+/** Pares nome+unidade com mais de um m2a_orgao_id preenchido. */
+export function chavesOrgaoDivergente(
+  linhas: { nome: string; m2a_uo_id?: string | null; m2a_orgao_id?: string | null }[],
+): string[] {
+  const grupos = new Map<string, Set<string>>();
+  for (const linha of linhas) {
+    const nome = chaveNomeSecretaria(linha.nome);
+    const uo = linha.m2a_uo_id?.trim() ?? "";
+    const orgao = linha.m2a_orgao_id?.trim() ?? "";
+    if (!nome || !uo || !orgao) continue;
+    const chave = `${nome}\n${uo}`;
+    const atuais = grupos.get(chave) ?? new Set<string>();
+    atuais.add(orgao);
+    grupos.set(chave, atuais);
+  }
+  return [...grupos.entries()].filter(([, orgaos]) => orgaos.size > 1).map(([chave]) => chave);
+}
+
 export function agruparSecretarias<T extends LinhaSecretaria>(linhas: T[]): SecretariaOpcao[] {
   const grupos = new Map<string, T[]>();
   for (const linha of linhas) {

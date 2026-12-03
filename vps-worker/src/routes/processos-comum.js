@@ -3,6 +3,7 @@
 // cliente (AbortController do socket).
 
 import { orquestrarCriacaoProcessoComum } from "../m2a/orquestrador-processo-comum.js";
+import { openIdempotency, remoteEffect, replaySse, settleIdempotency } from "../idempotency.js";
 
 export async function processosComumRoutes(app) {
   app.post("/processos/comum/criar", async (req, reply) => {
@@ -20,6 +21,13 @@ export async function processosComumRoutes(app) {
         error:
           "payload inválido (objeto, itens[] e secretariasParticipantes[] obrigatórios)",
       });
+    }
+
+    const gate = await openIdempotency(req, reply);
+    if (gate.mode === "handled") return;
+    if (gate.mode === "replay") {
+      replaySse(reply, gate.record);
+      return;
     }
 
     reply.raw.writeHead(200, {
@@ -77,13 +85,33 @@ export async function processosComumRoutes(app) {
         onProgress,
         abortCtrl.signal,
       );
-      send("done", { ok: true, ...result });
+      const data = { ok: true, ...result };
+      await settleIdempotency(gate, { kind: "sse", event: "done", status: 200, data });
+      send("done", data);
     } catch (err) {
       if (err?.code === "ABORTED" || abortCtrl.signal.aborted) {
-        send("cancelled", { mensagem: "Operação cancelada pelo usuário." });
+        const data = {
+          mensagem: "Operação cancelada pelo usuário.",
+          processoId: err?.processoId,
+          dfdId: err?.dfdId,
+        };
+        await settleIdempotency(
+          gate,
+          remoteEffect(data) ? { kind: "sse", event: "cancelled", status: 200, data } : null,
+        );
+        send("cancelled", data);
       } else {
         app.log.error({ err }, "Falha em orquestrarCriacaoProcessoComum");
-        send("error", { error: String(err?.message ?? err) });
+        const data = {
+          error: String(err?.message ?? err),
+          processoId: err?.processoId,
+          dfdId: err?.dfdId,
+        };
+        await settleIdempotency(
+          gate,
+          remoteEffect(data) ? { kind: "sse", event: "error", status: 200, data } : null,
+        );
+        send("error", data);
       }
     } finally {
       clearInterval(hb);

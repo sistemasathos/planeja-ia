@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
 import { useProgress } from "@/contexts/ProgressContext";
 import { getNextContratoNumbers } from "@/lib/contrato-numbering";
-import { logAudit } from "@/lib/audit";
+import { logAuditOuAvisa } from "@/lib/audit";
 import { normalizeContratoBase } from "@/lib/utils/normalize";
 import type { ContratoPreliminar } from "@/lib/contratoImport";
 import {
@@ -638,14 +638,13 @@ export function useAutorizarGeracao(options: {
         })
         .eq("id", jobDetail.job.id);
 
-      await logAudit({
+      await logAuditOuAvisa({
         action: "contrato_import_autorizar",
         entityType: "contrato_import_job",
         entityId: jobDetail.job.id,
         payload: {
-          contratos_gerados: inserts.length,
+          ids: contratosInseridosIds,
           processo_id: processoIdFinal,
-          objeto: objetoBatch,
         },
       });
 

@@ -160,22 +160,19 @@ Roles usadas no app: `admin`, `gestor`, `operador`, `consulta`.
 export BACKEND_URL=https://bgvbfobqtqvwudxkpcuh.supabase.co
 export BACKEND_SERVICE_KEY=sua_service_role_key   # Dashboard → Settings → API
 
-# Simular (só conta linhas / ordem)
+# Plano, sem escrita. Este é o padrão de import:db, import:db:dry e import:db:groups.
 bun run import:db:dry
 
-# Backup único (~database-backup.json)
-bun run import:db
+# Gravar de verdade. Exige a service role. Não apaga catálogo nem cria usuário Auth.
+bun run import:db:apply
 
-# Ou por partes (menor memória): base → processos → contratos → m2a
-bun run import:db:groups
-
-# FK / ordem: re-tentar até 3 vezes; não parar na primeira falha
-node tools/import-database.mjs --groups --passes 3 --continue-on-error
+# Apagar o catálogo M2A só com as duas confirmações, além de --apply:
+# --reset-m2a-catalog --confirm-reset=APAGAR-CATALOGO-M2A
 ```
 
-Ordem padrão (pais → filhos): `profiles` → … → `m2a_envio_preferencias` (igual `restore_order` do backup).
+A função `system-export` e `tools/import-database.mjs` leem a ordem de `supabase/functions/system-export/inventory.json`. O conteúdo do artefato está em `docs/operations/backup-inventory.md`.
 
-**Auth:** `profiles.id` e `user_roles.user_id` referenciam `auth.users`. Crie usuários no Supabase Auth (mesmos e-mails) **antes** ou importe `--skip profiles,user_roles` e associe depois. Falha típica: `violates foreign key constraint` em `profiles`.
+**Auth:** `profiles.id` e `user_roles.user_id` referenciam `auth.users`. Crie os usuários no painel antes, ou use `--skip profiles,user_roles`. `--ensure-auth-users` só cria com `--confirm-auth=CRIAR-USUARIOS-AUTH` e não confirma e-mail. Conflito de e-mail interrompe e não apaga o usuário existente.
 
 Script: `tools/import-database.mjs` (substitui `sync-database-from-backup.mjs`).
 

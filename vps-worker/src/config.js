@@ -13,7 +13,7 @@ function required(name) {
 
 export const config = {
   port: Number(process.env.PORT ?? 8080),
-  host: process.env.HOST ?? "127.0.0.1",
+  host: String(process.env.HOST ?? "").trim() || "127.0.0.1",
   logLevel: process.env.LOG_LEVEL ?? "info",
 
   m2a: {
@@ -33,5 +33,7 @@ export const config = {
   },
 
   sharedSecret: required("SHARED_SECRET"),
+  sharedSecretPrevious: (process.env.SHARED_SECRET_PREVIOUS ?? "").trim() || null,
+  hmacMaxSkewMs: Number(process.env.HMAC_MAX_SKEW_MS ?? 120_000),
 };
 

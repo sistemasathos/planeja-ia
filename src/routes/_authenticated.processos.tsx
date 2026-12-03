@@ -76,7 +76,7 @@ import {
  ArrowUpRight,
 } from"lucide-react";
 import { notify } from"@/lib/notify";
-import { logAudit } from"@/lib/audit";
+import { logAuditOuAvisa } from"@/lib/audit";
 import { extractM2AProcessoId } from"@/lib/m2a";
 import { downloadCSV } from"@/lib/export";
 import { Skeleton } from"@/components/ui/skeleton";
@@ -261,7 +261,7 @@ function Page() {
  .update(payload)
  .eq("id", editing.id);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"update",
  entityType:"processo",
  entityId: editing.id,
@@ -275,7 +275,7 @@ function Page() {
  .select()
  .single();
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"create",
  entityType:"processo",
  entityId: data.id,
@@ -341,7 +341,7 @@ function Page() {
  .update({ deleted_at: new Date().toISOString() })
  .eq("id", deleting.id);
  if (error) return notify.error(error.message);
- await logAudit({
+ await logAuditOuAvisa({
  action:"delete",
  entityType:"processo",
  entityId: deleting.id,
@@ -354,18 +354,20 @@ function Page() {
  async function handleBulkDelete() {
  const ids = Array.from(selected);
  if (ids.length === 0) return;
- const { error } = await supabase
+ const { data, error } = await supabase
  .from("processos")
  .update({ deleted_at: new Date().toISOString() })
- .in("id", ids);
+ .in("id", ids)
+ .select("id");
  if (error) return notify.error(error.message);
- await logAudit({
+ const gravados = (data ?? []).map((row) => row.id);
+ if (gravados.length === 0) return notify.error("Nenhum processo foi excluído.");
+ await logAuditOuAvisa({
  action:"delete",
  entityType:"processo",
- entityId: ids.join(","),
- payload: { ids, count: ids.length },
+ payload: { ids: gravados },
  });
- notify.success(`${ids.length} processo(s) excluído(s)`);
+ notify.success(`${gravados.length} processo(s) excluído(s)`);
  setSelected(new Set());
  setBulkDeleteOpen(false);
  qc.invalidateQueries({ queryKey: ["processos"] });
