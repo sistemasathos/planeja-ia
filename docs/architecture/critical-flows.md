@@ -51,7 +51,7 @@ sequenceDiagram
 2. `sendToM2A` abre SSE via proxy → `POST /contratos/processar` (`readSseStream` em `lib/m2a/sse.ts`, também usado por SRP/comum/documentos).
 3. Worker emite eventos de etapa; client reemite `CustomEvent` `M2A_PROGRESS` na `window`.
 4. Componentes escutam progresso (`listenM2AProgress`, trackers globais).
-5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`).
+5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`). O aviso "controle contratual deve ser realizado por Quantidade ou por Valor" não interrompe o envio. A lista `/contratos` sincroniza a seleção em sequência (`useLoteContratos`) e também altera `status_envio_m2a` em lote; Pendente e Sucesso limpam `ultimo_erro_m2a`. Os documentos só entram no sucesso da sincronização.
 
 **Cancelamento:** função retornada por `sendToM2A` aborta `AbortController`, worker detecta fechamento SSE.
 

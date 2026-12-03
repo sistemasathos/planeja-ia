@@ -83,6 +83,7 @@ import {
   Printer,
   Megaphone,
   FileArchive,
+  Ban,
 } from"lucide-react";
 import { notify } from"@/lib/notify";
 import { logAudit } from"@/lib/audit";
@@ -101,6 +102,7 @@ import { formatDateBR } from "@/lib/format-date";
 import { fetchPage } from "@/lib/supabase-page";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatBRL } from "@/lib/utils/normalize";
+import { useLoteContratos, type StatusEnvioLote } from "@/features/contratos/useLoteContratos";
 
 export const Route = createFileRoute("/_authenticated/contratos")({
  component: Page,
@@ -205,6 +207,9 @@ function Page() {
   const [downloadingDocs, setDownloadingDocs] = useState(false);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const { startTask, updateProgress, finishTask, failTask } = useProgress();
+  const { sincronizando, sincronizar, cancelarSincronizacao, alterarStatus } = useLoteContratos();
+  const [statusLoteOpen, setStatusLoteOpen] = useState(false);
+  const [statusLote, setStatusLote] = useState<StatusEnvioLote>("sucesso");
 
  const form = useForm<z.infer<typeof schema>>({
  resolver: zodResolver(schema) as any,
@@ -274,7 +279,7 @@ function Page() {
  },
   });
 
- const contratos = contratosPageData?.rows ?? [];
+ const contratos = useMemo(() => contratosPageData?.rows ?? [], [contratosPageData]);
  const contratosTotal = contratosPageData?.total ?? 0;
  const contratosTotalPages = Math.max(1, Math.ceil(contratosTotal / Math.max(1, contratosPageSize)));
 
@@ -603,10 +608,30 @@ function Page() {
               </Button>
             )}
             {selected.size > 0 && (
+              sincronizando ? (
+                <Button size="sm" variant="destructive" onClick={cancelarSincronizacao}>
+                  <Ban className="size-4" /> Cancelar sincronização
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => void sincronizar(Array.from(selected))}
+                >
+                  <Send className="size-4" /> Sincronizar ({selected.size})
+                </Button>
+              )
+            )}
+            {selected.size > 0 && !sincronizando && (
+              <Button size="sm" variant="outline" onClick={() => setStatusLoteOpen(true)}>
+                Alterar status ({selected.size})
+              </Button>
+            )}
+            {selected.size > 0 && (
               <Button
                 size="sm"
                 variant="destructive"
                 onClick={() => setBulkOpen(true)}
+                disabled={sincronizando}
               >
                 <Trash2 className="size-4" /> Excluir ({selected.size})
               </Button>
@@ -1231,6 +1256,42 @@ function Page() {
  </AlertDialogFooter>
  </AlertDialogContent>
  </AlertDialog>
+
+ <Dialog open={statusLoteOpen} onOpenChange={setStatusLoteOpen}>
+ <DialogContent>
+ <DialogHeader>
+ <DialogTitle>Alterar status de envio</DialogTitle>
+ </DialogHeader>
+ <p className="text-sm text-muted-foreground">
+ Os {selected.size} contrato(s) selecionados mudam só o status de envio.
+ Pendente e Sucesso apagam a mensagem de erro. Os documentos continuam
+ como estão até uma sincronização.
+ </p>
+ <Select value={statusLote} onValueChange={(v) => setStatusLote(v as StatusEnvioLote)}>
+ <SelectTrigger>
+ <SelectValue />
+ </SelectTrigger>
+ <SelectContent>
+ <SelectItem value="pendente">Pendente</SelectItem>
+ <SelectItem value="sucesso">Sucesso</SelectItem>
+ <SelectItem value="erro">Erro</SelectItem>
+ </SelectContent>
+ </Select>
+ <DialogFooter>
+ <Button variant="outline" onClick={() => setStatusLoteOpen(false)}>Cancelar</Button>
+ <Button
+ onClick={() => {
+ void alterarStatus(Array.from(selected), statusLote).then((ok) => {
+ if (ok) setStatusLoteOpen(false);
+ });
+ }}
+ >
+ Aplicar
+ </Button>
+ </DialogFooter>
+ </DialogContent>
+ </Dialog>
+
       <DocumentSelectorDialog
         open={selectorOpen}
         onOpenChange={setSelectorOpen}

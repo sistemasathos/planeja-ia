@@ -23,7 +23,7 @@ git commit -m "Initial commit: Planeja IA + deploy GitHub Pages"
 gh repo create planeja-ia --public --source=. --remote=origin --push
 ```
 
-Ajuste o nome `planeja-ia` se preferir; o workflow usa `/${{ github.event.repository.name }}/` como base do Vite.
+O workflow publica com `VITE_BASE_PATH=/planeja-ia/`. O site fica em `https://sistemasathos.github.io/planeja-ia/`. A raiz `https://sistemasathos.github.io/` não é este projeto.
 
 ### 2. Secrets do repositório (Settings → Secrets → Actions)
 
@@ -50,18 +50,24 @@ Ou ative manualmente em Settings → Pages.
 
 Push na branch `main` ou Actions → **Deploy GitHub Pages** → Run workflow.
 
-URL final: `https://<usuario>.github.io/<nome-do-repo>/`
+URL final: `https://sistemasathos.github.io/planeja-ia/`
 
-### 5. Supabase Auth — URLs permitidas
+### 5. Domínio planeja.sistemasathos.com
+
+O DNS não aceita pasta. `sistemasathos.github.io` é a raiz da conta e responde 404; o aplicativo está em `https://sistemasathos.github.io/planeja-ia/`.
+
+Para o domínio próprio servir este projeto, o domínio tem de ser ligado nas Pages **deste** repositório, não na raiz da conta. Na Cloudflare, o CNAME `planeja` aponta para `sistemasathos.github.io` (sem caminho) e fica só em DNS, sem proxy laranja. No GitHub, no repositório `planeja-ia`, Settings → Pages → Custom domain: `planeja.sistemasathos.com`. Quando o GitHub mostrar o domínio verificado, troque no workflow `VITE_BASE_PATH` para `/` no mesmo deploy e acrescente `public/CNAME` com `planeja.sistemasathos.com`. Antes disso, a base continua `/planeja-ia/`.
+
+### 6. Supabase Auth — URLs permitidas
 
 Dashboard → **Authentication** → **URL Configuration**:
 
-- **Site URL:** `https://<usuario>.github.io/<nome-do-repo>/`
-- **Redirect URLs:** mesma URL + `/login`, `/reset-password`
+- **Site URL:** `https://sistemasathos.github.io/planeja-ia/`
+- **Redirect URLs:** `https://sistemasathos.github.io/planeja-ia/login` e `https://sistemasathos.github.io/planeja-ia/reset-password`
 
-Sem isso, login/recuperação de senha falham em produção.
+Sem isso, login/recuperação de senha falham em produção. Quando o domínio próprio estiver no ar, troque essas URLs para `https://planeja.sistemasathos.com`.
 
-### 6. Build local (opcional)
+### 7. Build local (opcional)
 
 ```bash
 cp .env.example .env   # preencha VITE_*
@@ -70,7 +76,7 @@ bun run build
 bun run preview
 ```
 
-Preview local usa `base: /`; em Pages o CI define `VITE_BASE_PATH=/nome-do-repo/`.
+Preview local usa `base: /`. O Pages usa `VITE_BASE_PATH=/planeja-ia/`.
 
 ---
 
@@ -210,7 +216,7 @@ GitHub **Pages** + **Actions** não hospedam Postgres. Para stack mínima funcio
 
 ## Checklist pós-deploy
 
-- [ ] Login em `https://…github.io/…/login`
+- [ ] Login em `https://sistemasathos.github.io/planeja-ia/login`
 - [ ] Dashboard carrega dados
 - [ ] Export Pauta Consolidada (processos/contratos) gera `.xlsx`
 - [ ] Edge `m2a-proxy` responde (envio M2A — requer worker + credenciais M2A)

@@ -1,6 +1,6 @@
 # Status da indexação
 
-**Data:** 2026-11-19 (página Acompanhamento, item Demanda, menu aberto, vista gravada e perfil sem crash)  
+**Data:** 2026-12-03 (lote de contratos, aviso de quantidade ou valor; Pages permanece em /planeja-ia/)  
 **Graphify:** indisponível (nenhum namespace/tool encontrado). Não simulado.
 
 ## Método

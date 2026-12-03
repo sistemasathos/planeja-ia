@@ -183,13 +183,17 @@ export const ALREADY_EXISTS_MESSAGE =
   /j[aá]\s+(existe|associ|vincul|cadastrad|inclu[ií]d|est[aá]|foi)|duplicad|associado\s+para\s+esse|dispon[ií]vel\s+para\s+esse/i;
 
 const IGNORABLE_INFORMATIVE =
-  /não existe fiscal ativo|não existe gestor ativo|não existe preposto ativo|contrato ainda não foi publicado no pncp|existem \d+ alertas/i;
+  /não existe fiscal ativo|não existe gestor ativo|não existe preposto ativo|contrato ainda não foi publicado no pncp|existem \d+ alertas|controle contratual deve ser realizado por Quantidade ou por Valor/i;
+
+function blockingMessages(messages) {
+  return messages.filter(
+    (m) => !IGNORABLE_INFORMATIVE.test(m) && !ALREADY_EXISTS_MESSAGE.test(m),
+  );
+}
 
 export function ensureOperationAccepted($, contexto) {
   const { rejectedMessages } = getRejectedMessages($);
-  const blocking = rejectedMessages.filter(
-    (m) => !IGNORABLE_INFORMATIVE.test(m) && !ALREADY_EXISTS_MESSAGE.test(m),
-  );
+  const blocking = blockingMessages(rejectedMessages);
   if (blocking.length) {
     throw new Error(`M2A rejeitou ${contexto}: ${blocking.join(" | ")}`);
   }
@@ -197,9 +201,7 @@ export function ensureOperationAccepted($, contexto) {
 
 export function throwIfFormRejected($, contexto) {
   const { rejectedMessages } = getRejectedMessages($);
-  const blocking = rejectedMessages.filter(
-    (m) => !ALREADY_EXISTS_MESSAGE.test(m),
-  );
+  const blocking = blockingMessages(rejectedMessages);
   if (blocking.length) {
     throw new Error(
       `M2A rejeitou ${contexto}: ${blocking.join(" | ")}`,
@@ -217,9 +219,7 @@ export function ensureActorLinked($, actorLabel, expectedMissingAlert) {
       `M2A não confirmou o vínculo de ${actorLabel}: ${rejectedMessages.join(" | ")}`,
     );
   }
-  const blocking = rejectedMessages.filter(
-    (m) => !IGNORABLE_INFORMATIVE.test(m) && !ALREADY_EXISTS_MESSAGE.test(m),
-  );
+  const blocking = blockingMessages(rejectedMessages);
   if (blocking.length) {
     throw new Error(
       `M2A rejeitou o vínculo de ${actorLabel}: ${blocking.join(" | ")}`,
