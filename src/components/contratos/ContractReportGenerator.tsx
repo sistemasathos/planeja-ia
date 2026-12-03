@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { notify } from "@/lib/notify";
 import { FileText, Loader2, FileSpreadsheet } from "lucide-react";
 import { formatBRL, formatNumber } from "@/lib/utils/normalize";
@@ -91,9 +92,11 @@ interface ContractReportGeneratorProps {
   buttonClassName?: string;
   variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
   size?: "default" | "sm" | "lg" | "icon";
+  /** Itens de menu, no lugar dos dois botões. */
+  asMenuItem?: boolean;
 }
 
-export function ContractReportGenerator({ contractIds, isBatch = false, buttonClassName, variant = "outline", size = "sm" }: ContractReportGeneratorProps) {
+export function ContractReportGenerator({ contractIds, isBatch = false, buttonClassName, variant = "outline", size = "sm", asMenuItem = false }: ContractReportGeneratorProps) {
   const [loadingXls, setLoadingXls] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
 
@@ -182,13 +185,29 @@ export function ContractReportGenerator({ contractIds, isBatch = false, buttonCl
     }
   };
 
+  const ocupado = loadingXls || loadingPdf || contractIds.length === 0;
+  if (asMenuItem) {
+    return (
+      <>
+        <DropdownMenuItem disabled={ocupado} onSelect={() => void handleGenerateXls()}>
+          {loadingXls ? <Loader2 className="size-4 animate-spin" /> : <FileSpreadsheet className="size-4" />}
+          Exportar XLSX
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={ocupado} onSelect={() => void handleGeneratePdf()}>
+          {loadingPdf ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+          Exportar PDF
+        </DropdownMenuItem>
+      </>
+    );
+  }
+
   return (
     <>
-      <Button onClick={handleGenerateXls} disabled={loadingXls || loadingPdf || contractIds.length === 0} className={buttonClassName} variant={variant} size={size}>
+      <Button onClick={handleGenerateXls} disabled={ocupado} className={buttonClassName} variant={variant} size={size}>
         {loadingXls ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-2 h-4 w-4" />}
         Exportar XLSX
       </Button>
-      <Button onClick={handleGeneratePdf} disabled={loadingXls || loadingPdf || contractIds.length === 0} className={buttonClassName} variant={variant} size={size}>
+      <Button onClick={handleGeneratePdf} disabled={ocupado} className={buttonClassName} variant={variant} size={size}>
         {loadingPdf ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
         Exportar PDF
       </Button>

@@ -13,7 +13,7 @@ Contagem aproximada: **252** arquivos `.ts`/`.tsx` em `src/`, **373** arquivos f
 | `_authenticated.dashboard.tsx` | `/dashboard` | KPIs / agenda |
 | `_authenticated.processos.tsx` | `/processos` | Lista processos |
 | `_authenticated.processos.$id.tsx` | `/processos/$id` | Detalhe → feature `processo-detalhe` |
-| `_authenticated.contratos.tsx` | `/contratos` | Lista contratos; lote sincroniza no portal ou altera `status_envio_m2a` (`useLoteContratos`) |
+| `_authenticated.contratos.tsx` | `/contratos` | Lista; filtro por secretaria (sigla, não cada dotação). Menu Exportar. ⋯ → Alterar em lote (`useLoteContratos`). Sincronizar lê o portal quando já há `m2a_contrato_id` |
 | `_authenticated.contratos.$id.tsx` | `/contratos/$id` | Detalhe → `contrato-detalhe` |
 | `_authenticated.importar-contratos.tsx` | `/importar-contratos` | Novo contrato por planilha (botão em `/contratos`); voltar → `/contratos` |
 | `_authenticated.irp.tsx` | `/irp` | Novo processo por IRP (botão em `/processos`); `?job=` reabre uma importação; voltar → `/processos` |
@@ -55,7 +55,7 @@ Cada feature segue **components/** + **hooks/** + `lib.ts` (helpers locais).
 | `useContratoDetalhe` | Query contrato + relações |
 | `useContratoForm` | Form principal, payload M2A |
 | `useEnviarContratoM2A` | `sendToM2A` / progresso |
-| `useSincronizarContratoM2A` | Sync portal |
+| `useSincronizarContratoM2A` | Lê itens e documentos já gravados no portal (`POST /contratos/sincronizar`) |
 | `useItemMutations` | Itens e dotações |
 
 Componentes notáveis: `EnvioM2ASection`, abas atores/documentos/itens.

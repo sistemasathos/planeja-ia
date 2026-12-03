@@ -51,7 +51,8 @@ sequenceDiagram
 2. `sendToM2A` abre SSE via proxy → `POST /contratos/processar` (`readSseStream` em `lib/m2a/sse.ts`, também usado por SRP/comum/documentos).
 3. Worker emite eventos de etapa; client reemite `CustomEvent` `M2A_PROGRESS` na `window`.
 4. Componentes escutam progresso (`listenM2AProgress`, trackers globais).
-5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`). O aviso "controle contratual deve ser realizado por Quantidade ou por Valor" não interrompe o envio. A lista `/contratos` sincroniza a seleção em sequência (`useLoteContratos`) e também altera `status_envio_m2a` em lote; Pendente e Sucesso limpam `ultimo_erro_m2a`. Os documentos só entram no sucesso da sincronização.
+5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`). O aviso "controle contratual deve ser realizado por Quantidade ou por Valor" não entra em `errosParciais` (`isIgnorableInformative` em `vps-worker/src/m2a/utils.js`); o envio segue até `concluido` com `documentosM2A`. Uma rejeição real continua erro.
+6. Na lista, **Sincronizar** com `m2a_contrato_id` usa a mesma leitura da ficha (`fetchSincronizarContrato` em `useSincronizarContratoM2A`): itens, documentos e status sucesso. Sem id, faz o envio completo. O listener da lista só grava o envio completo. **Alterar em lote** (⋯) grava objeto, preposto, fiscal, gestor (`contrato_atores`) ou status de envio; Pendente e Sucesso limpam `ultimo_erro_m2a`. O filtro de secretaria agrupa as dotações pela sigla.
 
 **Cancelamento:** função retornada por `sendToM2A` aborta `AbortController`, worker detecta fechamento SSE.
 

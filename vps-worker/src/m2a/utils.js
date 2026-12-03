@@ -191,6 +191,26 @@ function blockingMessages(messages) {
   );
 }
 
+/** Verdadeiro só quando cada trecho da mensagem é aviso, não rejeição. */
+export function isIgnorableInformative(message) {
+  const text = String(message ?? "").trim();
+  if (!text) return false;
+  const parts = text.split(/\s*\|\s*/).map((part) => part.trim()).filter(Boolean);
+  return parts.every((part) => {
+    const corpo = part
+      .replace(/^M2A rejeitou[^:]*:\s*/i, "")
+      .replace(/^Falha em [^:]+:\s*/i, "")
+      .trim();
+    const alvo = corpo || part;
+    return (
+      IGNORABLE_INFORMATIVE.test(alvo) ||
+      IGNORABLE_INFORMATIVE.test(part) ||
+      ALREADY_EXISTS_MESSAGE.test(part) ||
+      ALREADY_EXISTS_MESSAGE.test(alvo)
+    );
+  });
+}
+
 export function ensureOperationAccepted($, contexto) {
   const { rejectedMessages } = getRejectedMessages($);
   const blocking = blockingMessages(rejectedMessages);

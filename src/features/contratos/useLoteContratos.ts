@@ -13,9 +13,24 @@ import {
   type M2AAutomationPayload,
   type M2AProgressEvent,
 } from "@/lib/m2a";
+import {
+  fetchSincronizarContrato,
+  persistDocumentosGerados,
+  syncContratoDocumentos,
+  syncContratoItens,
+} from "@/lib/m2a/sincronizar-contrato";
 
 export const STATUS_ENVIO_LOTE = ["pendente", "sucesso", "erro"] as const;
 export type StatusEnvioLote = (typeof STATUS_ENVIO_LOTE)[number];
+
+export const CAMPOS_EDICAO_LOTE = [
+  { id: "objeto", label: "Objeto" },
+  { id: "preposto", label: "Preposto" },
+  { id: "fiscal", label: "Fiscal" },
+  { id: "gestor", label: "Gestor" },
+  { id: "status_envio", label: "Status de envio" },
+] as const;
+export type CampoEdicaoLote = (typeof CAMPOS_EDICAO_LOTE)[number]["id"];
 
 type SecretariaEnvio = {
   nome: string | null;
@@ -42,12 +57,15 @@ type ContratoEnvio = {
 };
 
 type ItemEnvio = {
+  id: string;
   contrato_id: string;
   numero_item: string | null;
   ordem_item: number | null;
   descricao: string | null;
   m2a_item_id: string | null;
   quantidade: number | string | null;
+  valor_unitario: number | string | null;
+  valor_total: number | string | null;
 };
 
 function one<T>(value: T | T[] | null | undefined): T | null {
@@ -87,7 +105,9 @@ async function carregarContratos(ids: string[]) {
 
     const { data: itensData, error: itensError } = await supabase
       .from("contrato_itens")
-      .select("contrato_id, numero_item, ordem_item, descricao, m2a_item_id, quantidade")
+      .select(
+        "id, contrato_id, numero_item, ordem_item, descricao, m2a_item_id, quantidade, valor_unitario, valor_total",
+      )
       .in("contrato_id", slice);
     if (itensError) throw new Error(itensError.message);
     itens.push(...((itensData ?? []) as ItemEnvio[]));
@@ -108,7 +128,7 @@ export function useLoteContratos() {
     return listenAllM2AProgress((evento) => {
       if (evento.etapa !== "concluido" && evento.etapa !== "erro") return;
       const id = evento.contratoId;
-      if (!id) return;
+      if (!id || !espera.current.has(id)) return;
       void (async () => {
         if (evento.etapa === "concluido") {
           await supabase
@@ -192,8 +212,55 @@ export function useLoteContratos() {
           }
           const contrato = porId.get(id);
           const secretaria = contrato ? one(contrato.secretarias) : null;
-          const faltas = contrato ? faltando(contrato, secretaria) : ["contrato"];
           const itensContrato = itensPorContrato.get(id) ?? [];
+          if (contrato && isNumericM2AId(contrato.m2a_contrato_id)) {
+            updateProgress(
+              (index / ids.length) * 100,
+              `Lendo ${contrato.numero_contrato} no portal (${index + 1} de ${ids.length})...`,
+            );
+            try {
+              await supabase
+                .from("contratos")
+                .update({ status_envio_m2a: "processando", ultimo_erro_m2a: null })
+                .eq("id", id);
+              const data = await fetchSincronizarContrato(String(contrato.m2a_contrato_id));
+              if (cancelado.current) {
+                cancelados += 1;
+                await supabase.from("contratos").update({ status_envio_m2a: "pendente" }).eq("id", id);
+                continue;
+              }
+              await syncContratoItens({
+                itens: itensContrato,
+                remoteItens: data.itens ?? [],
+                throwOnError: true,
+              });
+              await syncContratoDocumentos({
+                contratoId: id,
+                documentosRemotos: data.documentos ?? [],
+                insertUnmatched: false,
+              });
+              await persistDocumentosGerados(id, data.documentos ?? []);
+              await supabase
+                .from("contratos")
+                .update({
+                  status_envio_m2a: "sucesso",
+                  enviado_m2a_em: new Date().toISOString(),
+                  ultimo_erro_m2a: null,
+                })
+                .eq("id", id);
+            } catch (error) {
+              erros.current += 1;
+              const motivo =
+                error instanceof Error ? error.message : "Falha ao ler o contrato no portal.";
+              await supabase
+                .from("contratos")
+                .update({ status_envio_m2a: "erro", ultimo_erro_m2a: motivo })
+                .eq("id", id);
+            }
+            continue;
+          }
+
+          const faltas = contrato ? faltando(contrato, secretaria) : ["contrato"];
           if (!contrato || faltas.length || itensContrato.length === 0) {
             const motivo = !contrato
               ? "Contrato não encontrado."
@@ -317,29 +384,97 @@ export function useLoteContratos() {
     [cancelarSincronizacao, failTask, finishTask, qc, sincronizando, startTask, updateProgress],
   );
 
-  const alterarStatus = useCallback(
-    async (ids: string[], status: StatusEnvioLote) => {
-      if (!ids.length) return;
-      const patch =
-        status === "erro"
-          ? { status_envio_m2a: status }
-          : { status_envio_m2a: status, ultimo_erro_m2a: null };
-      const { error } = await supabase.from("contratos").update(patch).in("id", ids);
-      if (error) {
-        notify.error("Não foi possível alterar o status.", { description: error.message });
+  const alterarEmLote = useCallback(
+    async (ids: string[], campo: CampoEdicaoLote, valor: string) => {
+      const texto = valor.trim();
+      if (!ids.length || !texto) {
+        notify.error("Informe o valor da alteração.");
         return false;
       }
-      await logAudit({
-        action: "contratos.status_envio_lote",
-        entityType: "contrato",
-        payload: { ids, status_envio_m2a: status },
-      });
-      await qc.invalidateQueries({ queryKey: ["contratos"] });
-      notify.success(`Status de ${ids.length} contrato(s) alterado para ${status}.`);
-      return true;
+      try {
+        if (campo === "status_envio") {
+          if (!STATUS_ENVIO_LOTE.includes(texto as StatusEnvioLote)) {
+            notify.error("Status de envio inválido.");
+            return false;
+          }
+          const status = texto as StatusEnvioLote;
+          const patch =
+            status === "erro"
+              ? { status_envio_m2a: status }
+              : { status_envio_m2a: status, ultimo_erro_m2a: null };
+          for (let i = 0; i < ids.length; i += 40) {
+            const { error } = await supabase.from("contratos").update(patch).in("id", ids.slice(i, i + 40));
+            if (error) throw new Error(error.message);
+          }
+        } else if (campo === "gestor") {
+          await gravarAtores(ids, "gestor", texto);
+        } else {
+          const patch =
+            campo === "objeto"
+              ? { objeto: texto, updated_at: new Date().toISOString() }
+              : campo === "preposto"
+                ? { preposto: texto, updated_at: new Date().toISOString() }
+                : { fiscal: texto, updated_at: new Date().toISOString() };
+          for (let i = 0; i < ids.length; i += 40) {
+            const { error } = await supabase
+              .from("contratos")
+              .update(patch)
+              .in("id", ids.slice(i, i + 40));
+            if (error) throw new Error(error.message);
+          }
+          if (campo === "preposto" || campo === "fiscal") {
+            await gravarAtores(ids, campo, texto);
+          }
+        }
+        await logAudit({
+          action: "contratos.edicao_lote",
+          entityType: "contrato",
+          payload: { ids, campo },
+        });
+        await qc.invalidateQueries({ queryKey: ["contratos"] });
+        notify.success(`${ids.length} contrato(s) atualizado(s).`);
+        return true;
+      } catch (error) {
+        const motivo = error instanceof Error ? error.message : "Falha ao alterar os contratos.";
+        notify.error("Não foi possível alterar em lote.", { description: motivo });
+        return false;
+      }
     },
     [qc],
   );
 
-  return { sincronizando, sincronizar, cancelarSincronizacao, alterarStatus };
+  return { sincronizando, sincronizar, cancelarSincronizacao, alterarEmLote };
+}
+
+async function gravarAtores(ids: string[], tipo: "preposto" | "fiscal" | "gestor", nome: string) {
+  const existentes: { id: string; contrato_id: string }[] = [];
+  for (let i = 0; i < ids.length; i += 40) {
+    const slice = ids.slice(i, i + 40);
+    const { data, error } = await supabase
+      .from("contrato_atores")
+      .select("id, contrato_id")
+      .in("contrato_id", slice)
+      .eq("tipo", tipo);
+    if (error) throw new Error(error.message);
+    existentes.push(...((data ?? []) as { id: string; contrato_id: string }[]));
+  }
+  if (existentes.length > 0) {
+    for (let i = 0; i < existentes.length; i += 40) {
+      const slice = existentes.slice(i, i + 40).map((row) => row.id);
+      const { error } = await supabase
+        .from("contrato_atores")
+        .update({ nome, updated_at: new Date().toISOString() })
+        .in("id", slice);
+      if (error) throw new Error(error.message);
+    }
+  }
+  const comAtor = new Set(existentes.map((row) => row.contrato_id));
+  const faltam = ids.filter((id) => !comAtor.has(id));
+  for (let i = 0; i < faltam.length; i += 40) {
+    const slice = faltam.slice(i, i + 40);
+    const { error } = await supabase.from("contrato_atores").insert(
+      slice.map((contrato_id) => ({ contrato_id, tipo, nome })),
+    );
+    if (error) throw new Error(error.message);
+  }
 }

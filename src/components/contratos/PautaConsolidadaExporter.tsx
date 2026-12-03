@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { notify } from "@/lib/notify";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import {
@@ -24,6 +25,8 @@ interface PautaConsolidadaExporterProps {
     | "link";
   size?: "default" | "sm" | "lg" | "icon";
   label?: string;
+  /** Item de menu, no lugar do botão. */
+  asMenuItem?: boolean;
 }
 
 function buildProcessoNome(p: { numero_processo?: string | null; ano?: number | null; modalidade?: string | null }) {
@@ -43,6 +46,7 @@ export function PautaConsolidadaExporter({
   variant = "outline",
   size = "sm",
   label = "Pauta Consolidada",
+  asMenuItem = false,
 }: PautaConsolidadaExporterProps) {
   const [loading, setLoading] = useState(false);
 
@@ -146,6 +150,19 @@ export function PautaConsolidadaExporter({
     loading ||
     ((!processoIds || processoIds.length === 0) &&
       (!contractIds || contractIds.length === 0));
+
+  if (asMenuItem) {
+    return (
+      <DropdownMenuItem disabled={disabled} onSelect={() => void handleGenerateXls()}>
+        {loading ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <FileSpreadsheet className="size-4" />
+        )}
+        {label}
+      </DropdownMenuItem>
+    );
+  }
 
   return (
     <Button

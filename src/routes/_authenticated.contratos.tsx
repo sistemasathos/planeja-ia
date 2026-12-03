@@ -102,7 +102,14 @@ import { formatDateBR } from "@/lib/format-date";
 import { fetchPage } from "@/lib/supabase-page";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatBRL } from "@/lib/utils/normalize";
-import { useLoteContratos, type StatusEnvioLote } from "@/features/contratos/useLoteContratos";
+import {
+  CAMPOS_EDICAO_LOTE,
+  STATUS_ENVIO_LOTE,
+  useLoteContratos,
+  type CampoEdicaoLote,
+  type StatusEnvioLote,
+} from "@/features/contratos/useLoteContratos";
+import { agruparSecretarias } from "@/features/perfil/lib";
 
 export const Route = createFileRoute("/_authenticated/contratos")({
  component: Page,
@@ -207,9 +214,10 @@ function Page() {
   const [downloadingDocs, setDownloadingDocs] = useState(false);
   const [selectorOpen, setSelectorOpen] = useState(false);
   const { startTask, updateProgress, finishTask, failTask } = useProgress();
-  const { sincronizando, sincronizar, cancelarSincronizacao, alterarStatus } = useLoteContratos();
-  const [statusLoteOpen, setStatusLoteOpen] = useState(false);
-  const [statusLote, setStatusLote] = useState<StatusEnvioLote>("sucesso");
+  const { sincronizando, sincronizar, cancelarSincronizacao, alterarEmLote } = useLoteContratos();
+  const [loteOpen, setLoteOpen] = useState(false);
+  const [campoLote, setCampoLote] = useState<CampoEdicaoLote>("objeto");
+  const [valorLote, setValorLote] = useState("");
 
  const form = useForm<z.infer<typeof schema>>({
  resolver: zodResolver(schema) as any,
@@ -232,14 +240,23 @@ function Page() {
  (
  await supabase
  .from("secretarias")
- .select("id, numero, sigla, nome")
+ .select("id, numero, sigla, nome, m2a_orgao_id")
  .order("numero")
  ).data ?? [],
  });
 
+ const secretariasAgrupadas = useMemo(
+ () => agruparSecretarias(secretarias ?? []),
+ [secretarias],
+ );
+ const idsFiltro =
+ secFilter === "__all"
+ ? []
+ : (secretariasAgrupadas.find((s) => s.id === secFilter)?.ids ?? []);
+
  const { data: contratosPageData, isLoading } = useQuery({
- queryKey: ["contratos", debouncedSearch, secFilter, m2aFilter, pubFilter, contratosPage, contratosPageSize],
- enabled: !isDetailRoute,
+ queryKey: ["contratos", debouncedSearch, secFilter, idsFiltro.join(","), m2aFilter, pubFilter, contratosPage, contratosPageSize],
+ enabled: !isDetailRoute && (secFilter === "__all" || idsFiltro.length > 0),
  queryFn: async () => {
  const { rows, total } = await fetchPage<any>(async (from, to) => {
  let q = supabase
@@ -253,7 +270,7 @@ function Page() {
  q = q.or(
  `numero_contrato.ilike.%${debouncedSearch}%,objeto.ilike.%${debouncedSearch}%,fornecedor_nome.ilike.%${debouncedSearch}%,preposto.ilike.%${debouncedSearch}%`,
  );
- if (secFilter !=="__all") q = q.eq("secretaria_id", secFilter);
+ if (secFilter !=="__all" && idsFiltro.length > 0) q = q.in("secretaria_id", idsFiltro);
  if (m2aFilter !=="__all") q = q.eq("status_envio_m2a", m2aFilter);
  if (pubFilter ==="publicado") q = q.not("publicado_at","is", null);
  else if (pubFilter ==="nao_publicado") q = q.is("publicado_at", null);
@@ -579,34 +596,41 @@ function Page() {
  subtitle="Cadastro, numeração automática e consulta"
         actions={
           <>
-            {selected.size > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setSelectorOpen(true)}
-                disabled={downloadingDocs}
-              >
-                <FileArchive className="size-4" /> Baixar arquivos ({selected.size})
-              </Button>
-            )}
-            {selected.size > 0 ? (
-              <>
-                <ContractReportGenerator contractIds={Array.from(selected)} isBatch={true} />
-                <PautaConsolidadaExporter
-                  contractIds={Array.from(selected)}
-                  label="Baixar planilha"
-                />
-              </>
-            ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={exportarCSV}
-                disabled={!contratos?.length}
-              >
-                <Download className="size-4" /> CSV Simples
-              </Button>
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <Download className="size-4" /> Exportar
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {selected.size > 0 && (
+                  <>
+                    <ContractReportGenerator
+                      contractIds={Array.from(selected)}
+                      isBatch
+                      asMenuItem
+                    />
+                    <PautaConsolidadaExporter
+                      contractIds={Array.from(selected)}
+                      label="Baixar planilha"
+                      asMenuItem
+                    />
+                    <DropdownMenuItem
+                      disabled={downloadingDocs}
+                      onSelect={() => setSelectorOpen(true)}
+                    >
+                      <FileArchive className="size-4" /> Baixar arquivos ({selected.size})
+                    </DropdownMenuItem>
+                  </>
+                )}
+                <DropdownMenuItem
+                  disabled={!contratos?.length}
+                  onSelect={exportarCSV}
+                >
+                  <Download className="size-4" /> CSV simples
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {selected.size > 0 && (
               sincronizando ? (
                 <Button size="sm" variant="destructive" onClick={cancelarSincronizacao}>
@@ -620,11 +644,6 @@ function Page() {
                   <Send className="size-4" /> Sincronizar ({selected.size})
                 </Button>
               )
-            )}
-            {selected.size > 0 && !sincronizando && (
-              <Button size="sm" variant="outline" onClick={() => setStatusLoteOpen(true)}>
-                Alterar status ({selected.size})
-              </Button>
             )}
             {selected.size > 0 && (
               <Button
@@ -672,6 +691,17 @@ function Page() {
  <DropdownMenuItem onSelect={() => setOpen(true)}>
  <Pencil className="size-4" /> Cadastro manual
  </DropdownMenuItem>
+ {selected.size > 0 && !sincronizando && (
+ <DropdownMenuItem
+ onSelect={() => {
+ setCampoLote("objeto");
+ setValorLote("");
+ setLoteOpen(true);
+ }}
+ >
+ <Pencil className="size-4" /> Alterar em lote ({selected.size})
+ </DropdownMenuItem>
+ )}
  </DropdownMenuContent>
  </DropdownMenu>
  <DialogContent className="max-w-3xl gap-0 p-0">
@@ -703,9 +733,9 @@ function Page() {
  <SelectValue placeholder="Selecione..." />
  </SelectTrigger>
  <SelectContent>
- {secretarias?.map((s: any) => (
+ {secretariasAgrupadas.map((s) => (
  <SelectItem key={s.id} value={s.id}>
- {s.numero} — {s.sigla} — {s.nome}
+ {s.sigla} — {s.label}
  </SelectItem>
  ))}
  </SelectContent>
@@ -863,9 +893,9 @@ function Page() {
  </SelectTrigger>
  <SelectContent>
  <SelectItem value="__all">Todas</SelectItem>
- {secretarias?.map((s: any) => (
+ {secretariasAgrupadas.map((s) => (
  <SelectItem key={s.id} value={s.id}>
- {s.sigla} — {s.nome}
+ {s.sigla} — {s.label}
  </SelectItem>
  ))}
  </SelectContent>
@@ -1257,32 +1287,81 @@ function Page() {
  </AlertDialogContent>
  </AlertDialog>
 
- <Dialog open={statusLoteOpen} onOpenChange={setStatusLoteOpen}>
+ <Dialog
+ open={loteOpen}
+ onOpenChange={(aberto) => {
+ setLoteOpen(aberto);
+ if (!aberto) setValorLote("");
+ }}
+ >
  <DialogContent>
  <DialogHeader>
- <DialogTitle>Alterar status de envio</DialogTitle>
+ <DialogTitle>Alterar em lote</DialogTitle>
  </DialogHeader>
  <p className="text-sm text-muted-foreground">
- Os {selected.size} contrato(s) selecionados mudam só o status de envio.
- Pendente e Sucesso apagam a mensagem de erro. Os documentos continuam
- como estão até uma sincronização.
+ Os {selected.size} contrato(s) selecionados recebem o mesmo valor no campo escolhido.
+ Pendente e Sucesso apagam a mensagem de erro. O gestor fica no contrato; o envio ao portal continua com o gestor da secretaria.
  </p>
- <Select value={statusLote} onValueChange={(v) => setStatusLote(v as StatusEnvioLote)}>
+ <div className="flex flex-col gap-3">
+ <div className="flex flex-col gap-1.5">
+ <Label>Campo</Label>
+ <Select
+ value={campoLote}
+ onValueChange={(v) => {
+ setCampoLote(v as CampoEdicaoLote);
+ setValorLote("");
+ }}
+ >
  <SelectTrigger>
  <SelectValue />
  </SelectTrigger>
  <SelectContent>
- <SelectItem value="pendente">Pendente</SelectItem>
- <SelectItem value="sucesso">Sucesso</SelectItem>
- <SelectItem value="erro">Erro</SelectItem>
+ {CAMPOS_EDICAO_LOTE.map((campo) => (
+ <SelectItem key={campo.id} value={campo.id}>
+ {campo.label}
+ </SelectItem>
+ ))}
  </SelectContent>
  </Select>
+ </div>
+ <div className="flex flex-col gap-1.5">
+ <Label>Novo valor</Label>
+ {campoLote === "status_envio" ? (
+ <Select value={valorLote} onValueChange={setValorLote}>
+ <SelectTrigger>
+ <SelectValue placeholder="Selecione o status" />
+ </SelectTrigger>
+ <SelectContent>
+ {STATUS_ENVIO_LOTE.map((status) => (
+ <SelectItem key={status} value={status}>
+ {ENVIO_STATUS_LABELS[status] ?? status}
+ </SelectItem>
+ ))}
+ </SelectContent>
+ </Select>
+ ) : campoLote === "objeto" ? (
+ <Textarea
+ value={valorLote}
+ onChange={(e) => setValorLote(e.target.value)}
+ rows={4}
+ placeholder="Objeto do contrato"
+ />
+ ) : (
+ <Input
+ value={valorLote}
+ onChange={(e) => setValorLote(e.target.value)}
+ placeholder={CAMPOS_EDICAO_LOTE.find((c) => c.id === campoLote)?.label}
+ />
+ )}
+ </div>
+ </div>
  <DialogFooter>
- <Button variant="outline" onClick={() => setStatusLoteOpen(false)}>Cancelar</Button>
+ <Button variant="outline" onClick={() => setLoteOpen(false)}>Cancelar</Button>
  <Button
+ disabled={!valorLote.trim()}
  onClick={() => {
- void alterarStatus(Array.from(selected), statusLote).then((ok) => {
- if (ok) setStatusLoteOpen(false);
+ void alterarEmLote(Array.from(selected), campoLote, valorLote).then((ok) => {
+ if (ok) setLoteOpen(false);
  });
  }}
  >

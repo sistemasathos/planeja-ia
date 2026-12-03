@@ -1,7 +1,7 @@
 // Orquestrador equivalente a processarContratoCompleto.
 // Emite eventos via callback `onProgress(etapa, mensagem, extra)`.
 
-import { assertNumericId } from "./utils.js";
+import { assertNumericId, isIgnorableInformative } from "./utils.js";
 import {
   buscarIdContratoPorNumero, criarCabecalhoContrato,
   vincularFiscal, vincularGestor, vincularPreposto,
@@ -153,6 +153,7 @@ export async function processarContratoCompleto(payload, onProgress = () => {}, 
     if (!m2aInternalId) throw new Error("Não foi possível obter o ID interno do contrato.");
 
     const errosParciais = [];
+    const avisos = [];
     const tentarEtapa = async (etapa, rotulo, fn, opts = {}) => {
       checkCancel();
       try {
@@ -160,6 +161,14 @@ export async function processarContratoCompleto(payload, onProgress = () => {}, 
       } catch (err) {
         if (err?.code === "M2A_CANCELADO") throw err;
         const msg = errorMessage(err);
+        if (isIgnorableInformative(msg)) {
+          avisos.push({ etapa, mensagem: msg });
+          progress(etapa, `Aviso em ${rotulo}: ${msg}`, {
+            aviso: true,
+            m2a_contrato_id: m2aInternalId,
+          });
+          return null;
+        }
         const item = { etapa, rotulo, mensagem: msg };
         errosParciais.push(item);
         progress(etapa, `Falha em ${rotulo}: ${msg}`, {
@@ -204,7 +213,6 @@ export async function processarContratoCompleto(payload, onProgress = () => {}, 
 
 
     const itensPayload = itens ?? dadosM2A.itens ?? [];
-    const avisos = [];
     const coletarAvisos = (etapa, lista) => {
       for (const msg of lista ?? []) {
         avisos.push({ etapa, mensagem: msg });
@@ -414,14 +422,21 @@ export async function processarContratoCompleto(payload, onProgress = () => {}, 
       }
     }
 
-    if (errosConfirmados.length > 0) {
+    const bloqueios = errosConfirmados.filter((e) => !isIgnorableInformative(e.mensagem));
+    for (const e of errosConfirmados) {
+      if (isIgnorableInformative(e.mensagem)) {
+        avisos.push({ etapa: e.etapa, mensagem: e.mensagem });
+      }
+    }
+
+    if (bloqueios.length > 0) {
       const err = new Error(
-        `Contrato parcialmente processado na M2A (ID ${m2aInternalId}), mas ${errosConfirmados.length} etapa(s) falharam. ` +
-          `Reenvie para retomar sem recriar. Detalhes: ${errosConfirmados.map((e) => `${e.rotulo}: ${e.mensagem}`).join(" | ")}`,
+        `Contrato parcialmente processado na M2A (ID ${m2aInternalId}), mas ${bloqueios.length} etapa(s) falharam. ` +
+          `Reenvie para retomar sem recriar. Detalhes: ${bloqueios.map((e) => `${e.rotulo}: ${e.mensagem}`).join(" | ")}`,
       );
       err.code = "M2A_CONTRATO_PARCIAL";
       err.m2a_contrato_id = m2aInternalId;
-      err.errosParciais = errosConfirmados;
+      err.errosParciais = bloqueios;
       throw err;
     }
 
