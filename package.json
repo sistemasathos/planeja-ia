@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-export-inventory.mjs && node --test scripts/security-baseline.test.mjs scripts/project-manifest.test.ts scripts/audit-payload.test.ts scripts/backup-export.test.mjs scripts/import-safety.test.mjs scripts/diagnostico-dominio.test.mjs scripts/dominio-orcamentario.test.mjs",
+    "test": "node scripts/test-export-inventory.mjs && node --import ./scripts/register-strip-types.mjs --test scripts/security-baseline.test.mjs scripts/project-manifest.test.mjs scripts/audit-payload.test.mjs scripts/backup-export.test.mjs scripts/import-safety.test.mjs scripts/diagnostico-dominio.test.mjs scripts/dominio-orcamentario.test.mjs",
     "test:bundle": "node scripts/check-dist-leak.mjs",
     "test:worker": "npm --prefix vps-worker test",
     "format": "prettier --write .",
