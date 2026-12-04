@@ -12,7 +12,7 @@ test("payload de auditoria remove documento, contato, segredo e campos de identi
     actor_id: "00000000-0000-0000-0000-000000000000",
     created_at: "2000-01-01T00:00:00.000Z",
     form: { portaria: "12", telefone: "999999999" },
-  }) as Record<string, unknown>;
+  });
 
   assert.deepEqual(redigido, {
     nome: "Ana",
