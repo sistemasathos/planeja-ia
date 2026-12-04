@@ -48,7 +48,7 @@ sequenceDiagram
 ## 5. Envio de contrato ao portal M2A
 
 1. UI monta payload via `buildM2AContractPayload` (`lib/m2a/payload.ts`) + dados form (`useContratoForm`).
-2. `sendToM2A` abre SSE via proxy → `POST /contratos/processar` (`readSseStream` em `lib/m2a/sse.ts`, também usado por SRP/comum/documentos).
+2. `sendToM2A` abre SSE via proxy → `POST /contratos/processar` (`readSseStream` em `lib/m2a/sse.ts`, também usado por SRP/comum/documentos). Se o corpo for `{"error":"bad_signature"}`, `mensagemErroProxy` grava a frase de assinatura no lugar do JSON e da mensagem genérica do SDK. A sincronização usa a mesma frase.
 3. Worker emite eventos de etapa; client reemite `CustomEvent` `M2A_PROGRESS` na `window`.
 4. Componentes escutam progresso (`listenM2AProgress`, trackers globais).
 5. Sucesso atualiza IDs M2A em `contratos` / documentos (`m2a_documento_id`, etc.) via callbacks das mutations (ver hooks `useEnviarContratoM2A`). O aviso "controle contratual deve ser realizado por Quantidade ou por Valor" não entra em `errosParciais` (`isIgnorableInformative` em `vps-worker/src/m2a/utils.js`); o envio segue até `concluido` com `documentosM2A`. Uma rejeição real continua erro.
@@ -90,7 +90,7 @@ sequenceDiagram
 
 ## 11. Download documentos M2A
 
-`useDownloadDocumentos` → `downloadM2ADocuments` → proxy → worker `/documentos/baixar` ou stream + polling arquivo.
+`useDownloadDocumentos` → `downloadM2ADocuments` → proxy → worker `/documentos/baixar` para um arquivo. Um lote cria `POST /documentos/baixar/jobs`, consulta o andamento a cada 2 segundos e baixa o ZIP em `/documentos/baixar/arquivo/:jobId`. O worker grava o ZIP em disco e não segura a função de borda até o fim.
 
 ## 12. Auditoria
 

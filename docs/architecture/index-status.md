@@ -1,6 +1,6 @@
 # Status da indexação
 
-**Data:** 2026-12-04 (PC do worker pode acompanhar a main)
+**Data:** 2026-12-04 (ZIP de documentos grandes segue em job no worker)
 
 Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`. Topologia: `docs/architecture/topology.md`. Validação: `docs/architecture/validation.md`.
 

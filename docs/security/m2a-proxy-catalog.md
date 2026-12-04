@@ -20,11 +20,13 @@ O limite de uso fica na memória da instância da função, por usuário e opera
 | `numeracao.consultar` | `GET /numeracao` | JSON | sem corpo; consulta `ano` e `secretarias` | 120/min |
 | `documentos.baixar` | `POST /documentos/baixar` | binário | `documentos`, `archive`, `filename` | 1 MB, 30/min |
 | `documentos.baixar.stream` | `POST /documentos/baixar/stream` | SSE | `documentos`, `filename` | 1 MB, 30/min |
+| `documentos.baixar.jobs` | `POST /documentos/baixar/jobs` | JSON | `documentos`, `filename` | 1 MB, 30/min |
+| `documentos.baixar.jobs.status` | `GET /documentos/baixar/jobs/:jobId` | JSON | sem corpo | 120/min |
 | `documentos.baixar.arquivo` | `GET /documentos/baixar/arquivo/:jobId` | binário | sem corpo | 30/min |
 | `atas.saldos` | `GET /atas/:ataId/saldos-por-secretaria` | JSON | sem corpo; consulta `refresh` e `m2a_processo_id` | 120/min |
 | `atas.participantes.garantir` | `POST /atas/:ataId/participantes/garantir` | JSON | `data`, `alvos`, `ugsDisponiveis` | 256 KB, 30/min |
 
-Campo fora dessa forma responde `400`. Consulta que a rota não lista responde `400`. Método que não seja `GET` ou `POST` responde `400`. A rota inteira do pedido, antes do `?`, não pode ter `%`, `..`, `//`, `\` ou URL absoluta.
+A lista de `documentos` aceita até 400 itens. Campo fora dessa forma responde `400`. Consulta que a rota não lista responde `400`. Método que não seja `GET` ou `POST` responde `400`. A rota inteira do pedido, antes do `?`, não pode ter `%`, `..`, `//`, `\` ou URL absoluta.
 
 SSE e binário continuam repassados em stream. A resposta só devolve `Content-Type`, `Content-Disposition` quando existe, e os cabeçalhos de stream. Não copia `Set-Cookie`.
 

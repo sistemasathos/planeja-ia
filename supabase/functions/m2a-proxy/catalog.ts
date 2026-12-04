@@ -145,7 +145,7 @@ function validateDownload(body: unknown, query: URLSearchParams, archive: boolea
   if (!noQuery(query) || !isObject(body)) return "corpo inválido";
   const allowed = archive ? ["documentos", "filename"] : ["documentos", "archive", "filename"];
   if (unknownKey(body, allowed)) return "corpo inválido";
-  if (!Array.isArray(body.documentos) || body.documentos.length === 0 || body.documentos.length > 200) return "corpo inválido";
+  if (!Array.isArray(body.documentos) || body.documentos.length === 0 || body.documentos.length > 400) return "corpo inválido";
   if (!body.documentos.every(validDownloadDoc)) return "corpo inválido";
   if (body.filename != null && !text(body.filename, 200)) return "corpo inválido";
   if (!archive && body.archive != null && typeof body.archive !== "boolean") return "corpo inválido";
@@ -279,6 +279,28 @@ export const OPERATIONS: readonly ProxyOperation[] = [
     response: "sse",
     match: (pathname) => pathname === "/documentos/baixar/stream",
     validate: (body, query) => validateDownload(body, query, true),
+  },
+  {
+    name: "documentos.baixar.jobs",
+    method: "POST",
+    roles: ROLES,
+    bodyLimit: 1_000_000,
+    rateLimit: 30,
+    idempotent: false,
+    response: "json",
+    match: (pathname) => pathname === "/documentos/baixar/jobs",
+    validate: (body, query) => validateDownload(body, query, true),
+  },
+  {
+    name: "documentos.baixar.jobs.status",
+    method: "GET",
+    roles: ROLES,
+    bodyLimit: 0,
+    rateLimit: 120,
+    idempotent: false,
+    response: "json",
+    match: (pathname) => /^\/documentos\/baixar\/jobs\/[A-Za-z0-9_-]{8,64}$/.test(pathname),
+    validate: (body, query) => (body == null && noQuery(query) ? null : "corpo inválido"),
   },
   {
     name: "documentos.baixar.arquivo",

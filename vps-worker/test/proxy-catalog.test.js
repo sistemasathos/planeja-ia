@@ -55,6 +55,8 @@ const calls = [
   ["GET", "/numeracao?ano=2026&secretarias=SECAD,SECED", null],
   ["POST", "/documentos/baixar", { documentos: [{ source: "m2a", id_m2a: "15", nome: "ata.pdf" }], archive: false, filename: "ata.pdf" }],
   ["POST", "/documentos/baixar/stream", { documentos: [{ source: "url", url: "https://bgvbfobqtqvwudxkpcuh.supabase.co/storage/v1/object/arquivo", nome: "a.pdf" }], filename: "docs.zip" }],
+  ["POST", "/documentos/baixar/jobs", { documentos: [{ source: "url", url: "https://bgvbfobqtqvwudxkpcuh.supabase.co/storage/v1/object/arquivo", nome: "a.pdf" }], filename: "docs.zip" }],
+  ["GET", "/documentos/baixar/jobs/m1234567-abcd1234", null],
   ["GET", "/documentos/baixar/arquivo/m1234567-abcd1234", null],
   ["GET", "/auth/status", null],
   ["GET", "/atas/20/saldos-por-secretaria?refresh=1&m2a_processo_id=10", null],
@@ -74,7 +76,7 @@ function check(method, path, body) {
 
 test("cada operação usada pelo front passa no catálogo", () => {
   const names = calls.map(([method, path, body]) => check(method, path, body).name);
-  assert.equal(new Set(names).size, 13);
+  assert.equal(new Set(names).size, 15);
 });
 
 test("verbo, caminho, consulta e corpo fora do catálogo são recusados", () => {
@@ -149,7 +151,8 @@ test("o front só referencia caminhos do catálogo", () => {
     "/contratos/sincronizar": "/contratos/sincronizar",
     "/numeracao?ano=${ano}&secretarias=${encodeURIComponent(sigsParam)}": "/numeracao?ano=2026&secretarias=SECAD",
     "/documentos/baixar": "/documentos/baixar",
-    "/documentos/baixar/stream": "/documentos/baixar/stream",
+    "/documentos/baixar/jobs": "/documentos/baixar/jobs",
+    "/documentos/baixar/jobs/${jobId}": "/documentos/baixar/jobs/m1234567-abcd1234",
     "/documentos/baixar/arquivo/${jobId}": "/documentos/baixar/arquivo/m1234567-abcd1234",
     "/atas/${ataId}/saldos-por-secretaria${q}": "/atas/20/saldos-por-secretaria",
     "/atas/${ataId}/participantes/garantir": "/atas/20/participantes/garantir",
@@ -160,7 +163,7 @@ test("o front só referencia caminhos do catálogo", () => {
     assert.equal(screenPath(concrete), null, raw);
     const { pathname, query } = splitTarget(concrete);
     const operation = resolveOperation(
-      raw.includes("/numeracao") || raw.endsWith("/auth/status") || raw.includes("saldos") || raw.includes("arquivo")
+      raw.includes("/numeracao") || raw.endsWith("/auth/status") || raw.includes("saldos") || raw.includes("arquivo") || raw.includes("/jobs/${")
         ? "GET"
         : "POST",
       pathname,
