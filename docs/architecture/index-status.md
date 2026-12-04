@@ -1,6 +1,6 @@
 # Status da indexação
 
-**Data:** 2026-12-03 (unidade e dotação aditivas, filtro pelo nome)
+**Data:** 2026-12-04 (PC do worker pode acompanhar a main)
 
 Baseline da fila sequencial: `docs/architecture/seq-00-baseline.md`. Topologia: `docs/architecture/topology.md`. Validação: `docs/architecture/validation.md`.
 

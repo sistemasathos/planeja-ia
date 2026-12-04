@@ -195,6 +195,14 @@ npm ci
 node src/server.js
 ```
 
+O front publicado em `https://planeja.sistemasathos.com` já acompanha a `main` pelo workflow de Pages, depois que o `Validate` passa. O PC do worker não entra nesse workflow. Uma vez cadastrada, a tarefa `PlanejaAtualizarMain` roda `vps-worker/scripts/atualizar-main.ps1` a cada 5 minutos, no mesmo usuário do Git e da tarefa `PlanejaWorker`. O script busca `origin/main`, avança só em fast-forward, reinstala dependência quando `package-lock.json` muda e reinicia `PlanejaWorker`. O arquivo `vps-worker/.env` permanece no PC. Cópia com alteração local, branch diferente de `main` ou histórico divergente fica registrada em `vps-worker/data/atualizacao.log` e não é sobrescrita.
+
+```powershell
+schtasks /Create /TN PlanejaAtualizarMain /SC MINUTE /MO 5 /F /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\caminho\planeja-ia\vps-worker\scripts\atualizar-main.ps1"
+```
+
+O caminho do `-File` é o clone real nesse PC. A primeira cópia da `main` que contém o script ainda é manual. As seguintes passam pela tarefa.
+
 ---
 
 ## Parte D — “Banco no Git” (o que faz sentido)
