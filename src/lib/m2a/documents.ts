@@ -1,13 +1,13 @@
 // Download de documentos do portal M2A via VPS worker (sem extensão Chrome).
 // Fluxo:
 //   - 1 documento:   Browser → m2a-proxy → /documentos/baixar  (binário direto)
-//   - N documentos:  Browser → m2a-proxy → /documentos/baixar/stream  (SSE de progresso)
+//   - N documentos:  Browser → m2a-proxy → /documentos/baixar/jobs  (jobId na hora)
+//                    consulta /documentos/baixar/jobs/:jobId a cada 2s
 //                    Browser → m2a-proxy → /documentos/baixar/arquivo/:jobId (ZIP pronto)
 
 import { saveAs } from "file-saver";
 import { supabase } from "@/integrations/supabase/client";
 import type { M2ABulkDownloadDocumento, M2ABulkDownloadOptions } from "@/lib/m2a";
-import { readSseStream } from "./sse";
 
 export interface DownloadProgress {
   status:
@@ -111,16 +111,8 @@ async function readErrorMessage(res: Response): Promise<string> {
   return `HTTP ${res.status}`;
 }
 
-/**
- * Lê uma resposta SSE chunked e invoca handlers por evento.
- * Compatível com a edge function m2a-proxy que repassa o body do worker.
- */
-async function consumeSSE(
-  res: Response,
-  onEvent: (event: string, data: any) => void,
-): Promise<void> {
-  if (!res.body) throw new Error("Resposta sem body para SSE.");
-  await readSseStream(res.body, onEvent);
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function downloadM2ADocuments(
@@ -161,7 +153,7 @@ export async function downloadM2ADocuments(
     }
   }
 
-  // ─── Caso bulk: SSE com progresso por documento. ───────────────────────────
+  // ─── Caso bulk: o worker segue sozinho e o navegador consulta o andamento. ─
   onProgress?.({
     status: "iniciado",
     total,
@@ -170,68 +162,43 @@ export async function downloadM2ADocuments(
   });
 
   let baixados = 0;
-  let jobId: string | null = null;
   let finalFilename = filename;
 
   try {
-    const streamRes = await callProxy("/documentos/baixar/stream", "POST", {
+    const startRes = await callProxy("/documentos/baixar/jobs", "POST", {
       documentos: workerDocs,
       filename,
     });
-    if (!streamRes.ok) throw new Error(await readErrorMessage(streamRes));
+    if (!startRes.ok) throw new Error(await readErrorMessage(startRes));
+    const started = (await startRes.json()) as { jobId?: string; filename?: string };
+    const jobId = String(started.jobId ?? "");
+    if (!jobId) throw new Error("Servidor não retornou jobId do ZIP.");
+    if (started.filename) finalFilename = String(started.filename);
 
-    await consumeSSE(streamRes, (event, data) => {
-      if (event === "progress") {
-        if (data?.tipo === "inicio") {
-          onProgress?.({
-            status: "iniciado",
-            total,
-            baixados: 0,
-            mensagem: `Preparando ${total} documento(s)...`,
-            percent: 0,
-          });
-        } else if (data?.tipo === "documento") {
-          const idx = Number(data.index ?? 0);
-          const nome = String(data.nome ?? "");
-          if (data.status === "baixando") {
-            onProgress?.({
-              status: "documento",
-              total,
-              baixados,
-              index: idx,
-              nome,
-              itemStatus: "baixando",
-              contratoId: data.contrato_id ?? null,
-              percent: Math.round(((idx - 1) / Math.max(total, 1)) * 90),
-              mensagem: `Baixando ${idx}/${total} — ${nome}`,
-            });
-          } else if (data.status === "ok") {
-            baixados += 1;
-            onProgress?.({
-              status: "documento",
-              total,
-              baixados,
-              index: idx,
-              nome,
-              itemStatus: "ok",
-              contratoId: data.contrato_id ?? null,
-              percent: Math.round((idx / Math.max(total, 1)) * 90),
-              mensagem: `OK ${baixados}/${total} — ${nome}`,
-            });
-          } else if (data.status === "erro") {
-            onProgress?.({
-              status: "documento",
-              total,
-              baixados,
-              index: idx,
-              nome,
-              itemStatus: "erro",
-              contratoId: data.contrato_id ?? null,
-              percent: Math.round((idx / Math.max(total, 1)) * 90),
-              mensagem: `Falha em "${nome}": ${data.erro ?? "erro"}`,
-            });
-          }
-        } else if (data?.tipo === "compactando") {
+    let visto = "";
+    while (true) {
+      const statusRes = await callProxy(`/documentos/baixar/jobs/${jobId}`, "GET");
+      if (!statusRes.ok) throw new Error(await readErrorMessage(statusRes));
+      const data = (await statusRes.json()) as {
+        status?: string;
+        fase?: string;
+        index?: number;
+        nome?: string;
+        itemStatus?: "baixando" | "ok" | "erro" | null;
+        itemError?: string;
+        ok?: number;
+        error?: string;
+      };
+      baixados = Number(data.ok ?? baixados);
+      const idx = Number(data.index ?? 0);
+      const nome = String(data.nome ?? "");
+      const marca = `${data.status}|${data.fase}|${idx}|${data.itemStatus}|${baixados}`;
+      if (marca !== visto) {
+        visto = marca;
+        if (data.status === "erro") {
+          throw new Error(data.error || "Falha ao preparar o ZIP.");
+        }
+        if (data.fase === "compactando") {
           onProgress?.({
             status: "compactando",
             total,
@@ -239,33 +206,54 @@ export async function downloadM2ADocuments(
             percent: 92,
             mensagem: "Compactando arquivos em ZIP...",
           });
+        } else if (data.itemStatus === "baixando") {
+          onProgress?.({
+            status: "documento",
+            total,
+            baixados,
+            index: idx,
+            nome,
+            itemStatus: "baixando",
+            percent: Math.round(((idx - 1) / Math.max(total, 1)) * 90),
+            mensagem: `Baixando ${idx}/${total} — ${nome}`,
+          });
+        } else if (data.itemStatus === "ok") {
+          onProgress?.({
+            status: "documento",
+            total,
+            baixados,
+            index: idx,
+            nome,
+            itemStatus: "ok",
+            percent: Math.round((idx / Math.max(total, 1)) * 90),
+            mensagem: `OK ${baixados}/${total} — ${nome}`,
+          });
+        } else if (data.itemStatus === "erro") {
+          onProgress?.({
+            status: "documento",
+            total,
+            baixados,
+            index: idx,
+            nome,
+            itemStatus: "erro",
+            percent: Math.round((idx / Math.max(total, 1)) * 90),
+            mensagem: `Falha em "${nome}": ${data.itemError ?? "erro"}`,
+          });
         }
-      } else if (event === "done") {
-        jobId = String(data?.jobId ?? "");
-        if (data?.filename) finalFilename = String(data.filename);
-        onProgress?.({
-          status: "preparado",
-          total,
-          baixados,
-          percent: 96,
-          mensagem: "ZIP pronto, baixando...",
-        });
-      } else if (event === "ping") {
-        // Heartbeat do servidor para manter a conexão ativa.
-        // Opcional: registrar em log ou resetar timeout local.
-        console.debug("[m2a-proxy] ping recebido:", data?.ts);
-      } else if (event === "error") {
-        throw new Error(String(data?.error || "Falha no servidor"));
       }
+      if (data.status === "pronto") break;
+      await sleep(2000);
+    }
+
+    onProgress?.({
+      status: "preparado",
+      total,
+      baixados,
+      percent: 96,
+      mensagem: "ZIP pronto, baixando...",
     });
 
-    if (!jobId) throw new Error("Servidor não retornou jobId do ZIP.");
-
-    // 2ª chamada: busca o ZIP pronto.
-    const zipRes = await callProxy(
-      `/documentos/baixar/arquivo/${jobId}`,
-      "GET",
-    );
+    const zipRes = await callProxy(`/documentos/baixar/arquivo/${jobId}`, "GET");
     if (!zipRes.ok) throw new Error(await readErrorMessage(zipRes));
     const blob = await zipRes.blob();
     const headerName = filenameFromHeader(zipRes.headers.get("Content-Disposition"));

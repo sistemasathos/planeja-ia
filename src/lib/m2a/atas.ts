@@ -2,6 +2,7 @@
 // Todos os requests passam pela edge function `m2a-proxy` (HMAC-signed).
 
 import { supabase } from "@/integrations/supabase/client";
+import { mensagemErroInvoke, mensagemErroProxy } from "./proxy-error";
 
 async function callProxyJson<T = unknown>(
   path: string,
@@ -11,14 +12,14 @@ async function callProxyJson<T = unknown>(
   const { data, error } = await supabase.functions.invoke("m2a-proxy", {
     body: { path, method, body },
   });
-  if (error) throw new Error(error.message || "Falha no m2a-proxy");
+  if (error) throw new Error(await mensagemErroInvoke(error));
   if (
     data &&
     typeof data === "object" &&
     "error" in data &&
     (data as { error?: string }).error
   ) {
-    throw new Error(String((data as { error: string }).error));
+    throw new Error(mensagemErroProxy(String((data as { error: string }).error)));
   }
   return data as T;
 }

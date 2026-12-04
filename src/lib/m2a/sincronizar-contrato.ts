@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { mensagemErroInvoke, mensagemErroProxy } from "./proxy-error";
 
 export interface M2aSyncItem {
   contratoItemId: number | string | null;
@@ -51,8 +52,8 @@ export async function fetchSincronizarContrato(
       },
     },
   );
-  if (error) throw new Error(error.message);
-  if (!data?.ok) throw new Error(data?.error || "Falha ao consultar M2A.");
+  if (error) throw new Error(await mensagemErroInvoke(error));
+  if (!data?.ok) throw new Error(mensagemErroProxy(data?.error || "Falha ao consultar M2A."));
   return data;
 }
 

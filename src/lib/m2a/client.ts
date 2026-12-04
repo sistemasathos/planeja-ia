@@ -9,6 +9,7 @@
 // só que agora os eventos são gerados pelos handlers SSE deste módulo.
 
 import { supabase } from "@/integrations/supabase/client";
+import { mensagemErroInvoke, mensagemErroProxy } from "./proxy-error";
 import { readSseStream } from "./sse";
 
 // ============================================================
@@ -160,7 +161,7 @@ async function callProxySse(
   }
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => "");
-    cb.onError?.(text || `HTTP ${res.status}`);
+    cb.onError?.(mensagemErroProxy(text) || `HTTP ${res.status}`);
     return;
   }
   try {
@@ -174,7 +175,10 @@ async function callProxySse(
         if (event === "progress") cb.onProgress?.(parsed);
         else if (event === "done") cb.onDone?.(parsed);
         else if (event === "error")
-          cb.onError?.(String(parsed.error ?? "Erro no worker"), parsed);
+          cb.onError?.(
+            mensagemErroProxy(String(parsed.error ?? "Erro no worker")),
+            parsed,
+          );
       },
       signal,
     );
@@ -194,14 +198,14 @@ async function callProxyJson<T = unknown>(
   const { data, error } = await supabase.functions.invoke("m2a-proxy", {
     body: { path, method, body },
   });
-  if (error) throw new Error(error.message || "Falha no m2a-proxy");
+  if (error) throw new Error(await mensagemErroInvoke(error));
   if (
     data &&
     typeof data === "object" &&
     "error" in data &&
     (data as { error?: string }).error
   ) {
-    throw new Error(String((data as { error: string }).error));
+    throw new Error(mensagemErroProxy(String((data as { error: string }).error)));
   }
   return data as T;
 }

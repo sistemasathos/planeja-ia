@@ -137,13 +137,14 @@ Componentes notáveis: `EnvioM2ASection`, abas atores/documentos/itens.
 | Arquivo | Papel |
 |---------|--------|
 | `client.ts` | SSE via proxy: `sendToM2A`, `diagnoseM2A`, `listenM2AProgress`, `requestNumeracaoSync`, tipos progresso |
+| `proxy-error.ts` | Traduz `bad_signature` para a frase de assinatura no SSE e no `functions.invoke` |
 | `worker.ts` | `fetchProcessoFromWorker` → POST `/processos/sync` |
 | `payload.ts` | `buildM2AContractPayload`, normalização itens |
 | `sync.ts` | Tipos payload sync processo (`M2aSyncPayload`, …) |
 | `snapshot.ts` | Snapshot contratos portal |
 | `srp.ts` | `criarProcessoSrpM2A` |
 | `comum.ts` | `criarProcessoComumM2A` |
-| `documents.ts` | `downloadM2ADocuments` |
+| `documents.ts` | `downloadM2ADocuments`: um arquivo em `/documentos/baixar`; lote em `/documentos/baixar/jobs`, com consulta do andamento e download do ZIP |
 | `sse.ts` | `consumeSseBuffer`, `readSseStream` |
 | `sincronizar-contrato.ts` | Sync itens/docs M2A (hooks de processo e contrato) |
 | `atas.ts` | Participantes, saldos por secretaria (via worker) |

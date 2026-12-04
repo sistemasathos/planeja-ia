@@ -21,7 +21,7 @@ Consultar o índice antes de vasculhar o repositório.
 | Filtro por secretaria (nome, sem sigla e sem dotação) | `mesclarFiltroPorNome` em `src/features/perfil/lib.ts`; cadastro manual segue `agruparSecretarias` |
 | Exportar PDF e XLSX | `src/components/contratos/ContractReportGenerator.tsx` |
 | Planilha da pauta | `src/components/contratos/PautaConsolidadaExporter.tsx` |
-| Ficha: enviar ao portal | `src/features/contrato-detalhe/hooks/useEnviarContratoM2A.ts` → `sendToM2A` → `POST /contratos/processar` |
+| Ficha: enviar ao portal | `src/features/contrato-detalhe/hooks/useEnviarContratoM2A.ts` → `sendToM2A` → `POST /contratos/processar`. `bad_signature` vira frase em `src/lib/m2a/proxy-error.ts` |
 | Ficha: ler o que já está no portal | `src/features/contrato-detalhe/hooks/useSincronizarContratoM2A.ts` → `POST /contratos/sincronizar` |
 | Aviso que não interrompe o envio | `isIgnorableInformative` em `vps-worker/src/m2a/utils.js`; `tentarEtapa` em `vps-worker/src/m2a/orquestrador-contrato.js` |
 

@@ -3,6 +3,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
+import { mensagemErroProxy } from "./proxy-error";
 import type { M2aSyncPayload } from "@/lib/m2a";
 
 interface ProxyArgs {
@@ -38,11 +39,12 @@ async function callWorker<T = unknown>({
         /* ignore */
       }
     }
+    details = mensagemErroProxy(details);
     console.error(`[m2a-proxy] ${method} ${path} falhou:`, details);
     throw new Error(`m2a-proxy ${path}: ${details}`);
   }
   if (data && typeof data === "object" && "error" in data && (data as { error?: string }).error) {
-    throw new Error(String((data as { error: string }).error));
+    throw new Error(mensagemErroProxy(String((data as { error: string }).error)));
   }
   return data as T;
 }

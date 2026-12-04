@@ -4,6 +4,10 @@
 // - source: "url"  → URL assinada do bucket contrato-documentos, no host exato do projeto.
 // Quando archive=true OU múltiplos documentos, devolve um .zip; senão devolve o arquivo cru.
 
+import { createReadStream, createWriteStream, mkdirSync, readdirSync, unlinkSync } from "node:fs";
+import { unlink } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import archiver from "archiver";
 import * as cheerio from "cheerio";
 import { m2a } from "../m2a-client.js";
@@ -361,12 +365,137 @@ async function fetchOne(doc, _hrefMap, log) {
 // guarda o buffer aqui com um TTL curto, e devolve um jobId. O frontend
 // busca o ZIP pronto via /documentos/baixar/arquivo/:jobId logo em seguida.
 const ZIP_TTL_MS = 10 * 60 * 1000;
+const MAX_ZIP_DOCS = 400;
+const ZIP_DIR = fileURLToPath(new URL("../../data/zips/", import.meta.url));
 const preparedZips = new Map(); // jobId -> { buffer, filename, expiresAt }
+const zipJobs = new Map(); // jobId -> andamento do ZIP em disco
+
+function discardZipFile(filePath) {
+  if (!filePath) return;
+  unlink(filePath).catch(() => {});
+}
 
 function gcPreparedZips() {
   const now = Date.now();
   for (const [k, v] of preparedZips) {
     if (v.expiresAt < now) preparedZips.delete(k);
+  }
+  for (const [id, job] of zipJobs) {
+    if (job.expiresAt != null && job.expiresAt < now) {
+      discardZipFile(job.filePath);
+      zipJobs.delete(id);
+    }
+  }
+}
+
+function emptyZipDir() {
+  mkdirSync(ZIP_DIR, { recursive: true });
+  for (const name of readdirSync(ZIP_DIR)) {
+    if (!name.endsWith(".zip")) continue;
+    try {
+      unlinkSync(path.join(ZIP_DIR, name));
+    } catch {
+      /* o arquivo já saiu */
+    }
+  }
+}
+emptyZipDir();
+
+function isZipJobId(jobId) {
+  return /^[A-Za-z0-9_-]{8,64}$/.test(jobId);
+}
+
+function zipJobStatus(job) {
+  return {
+    status: job.status,
+    fase: job.fase,
+    total: job.total,
+    index: job.index,
+    nome: job.nome,
+    itemStatus: job.itemStatus,
+    ok: job.ok,
+    erro: job.erro,
+    filename: job.filename,
+    ...(job.itemStatus === "erro" && job.itemError ? { itemError: job.itemError } : {}),
+    ...(job.error ? { error: job.error } : {}),
+  };
+}
+
+function uniqueZipName(used, name) {
+  let base = safeName(name);
+  let candidate = base;
+  let i = 2;
+  while (used.has(candidate.toLowerCase())) {
+    const dot = base.lastIndexOf(".");
+    if (dot > 0) candidate = `${base.slice(0, dot)} (${i})${base.slice(dot)}`;
+    else candidate = `${base} (${i})`;
+    i += 1;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
+
+function failZipJob(job, message) {
+  job.status = "erro";
+  job.error = message;
+  job.expiresAt = Date.now() + ZIP_TTL_MS;
+  discardZipFile(job.filePath);
+}
+
+async function runZipJob(app, job, documentos) {
+  mkdirSync(ZIP_DIR, { recursive: true });
+  const output = createWriteStream(job.filePath);
+  const zip = archiver("zip", { zlib: { level: 6 } });
+  const zipDone = new Promise((resolve, reject) => {
+    output.on("close", resolve);
+    output.on("error", reject);
+    zip.on("error", reject);
+  });
+  zip.on("warning", (err) => app.log.warn({ err }, "archiver warning"));
+  zip.pipe(output);
+
+  const used = new Set();
+  try {
+    for (let i = 0; i < documentos.length; i += 1) {
+      const doc = documentos[i];
+      const rotulo = doc?.nome || `documento ${i + 1}`;
+      job.fase = "documento";
+      job.index = i + 1;
+      job.nome = rotulo;
+      job.itemStatus = "baixando";
+      try {
+        const r = await fetchOne(doc, null, app.log);
+        if (!looksLikeBinary(r)) {
+          throw new Error("O portal não retornou um arquivo válido (provável erro de sessão ou PDF vazio).");
+        }
+        const ext = extFromContentType(r.contentType);
+        let nome = doc.nome || filenameFromHeader(r.contentDisposition) || "documento";
+        if (ext && !hasKnownExtension(nome)) nome += ext;
+        zip.append(r.bytes, { name: uniqueZipName(used, nome) });
+        job.ok += 1;
+        job.itemStatus = "ok";
+      } catch (err) {
+        job.erro += 1;
+        job.itemStatus = "erro";
+        job.itemError = err.message;
+        app.log.warn({ err: err.message, doc }, "falha ao baixar documento");
+        zip.append(
+          `Falha ao baixar este documento.\nMotivo: ${err.message}\n`,
+          { name: uniqueZipName(used, `ERRO - ${rotulo}.txt`) },
+        );
+      }
+    }
+
+    job.fase = "compactando";
+    job.itemStatus = null;
+    zip.finalize();
+    await zipDone;
+    job.status = "pronto";
+    job.fase = "pronto";
+    job.expiresAt = Date.now() + ZIP_TTL_MS;
+  } catch (err) {
+    output.destroy();
+    failZipJob(job, err.message || "Falha ao preparar o ZIP.");
   }
 }
 const _gcTimer = setInterval(gcPreparedZips, 60_000);
@@ -607,22 +736,86 @@ export async function documentosRoutes(app) {
     reply.raw.end();
   });
 
+  // POST /documentos/baixar/jobs — devolve o jobId e segue o ZIP sem segurar a conexão.
+  app.post("/documentos/baixar/jobs", async (req, reply) => {
+    const body = req.body || {};
+    const documentos = Array.isArray(body.documentos) ? body.documentos : [];
+    if (!documentos.length || documentos.length > MAX_ZIP_DOCS) {
+      return reply.code(400).send({ error: "documentos vazio ou acima do limite" });
+    }
+    const filename = safeName(body.filename || "documentos.zip");
+    const jobId = randomJobId();
+    const job = {
+      status: "preparando",
+      fase: "documento",
+      total: documentos.length,
+      index: 0,
+      nome: "",
+      itemStatus: null,
+      itemError: null,
+      ok: 0,
+      erro: 0,
+      filename,
+      error: null,
+      filePath: path.join(ZIP_DIR, `${jobId}.zip`),
+      expiresAt: null,
+    };
+    zipJobs.set(jobId, job);
+    void runZipJob(app, job, documentos).catch((err) => {
+      failZipJob(job, err instanceof Error ? err.message : String(err));
+    });
+    return { jobId, filename, total: documentos.length };
+  });
+
+  // GET /documentos/baixar/jobs/:jobId — leitura curta do andamento.
+  app.get("/documentos/baixar/jobs/:jobId", async (req, reply) => {
+    const jobId = String(req.params?.jobId || "").trim();
+    if (!isZipJobId(jobId)) {
+      return reply.code(400).send({ error: "jobId inválido" });
+    }
+    const job = zipJobs.get(jobId);
+    if (!job) {
+      return reply.code(404).send({ error: "jobId não encontrado ou expirado" });
+    }
+    return zipJobStatus(job);
+  });
+
   // GET /documentos/baixar/arquivo/:jobId — entrega o ZIP preparado e descarta.
   app.get("/documentos/baixar/arquivo/:jobId", async (req, reply) => {
     const jobId = String(req.params?.jobId || "").trim();
     const entry = preparedZips.get(jobId);
-    if (!entry) {
+    if (entry) {
+      preparedZips.delete(jobId);
+      return reply
+        .header("Content-Type", "application/zip")
+        .header(
+          "Content-Disposition",
+          `attachment; filename="${safeName(entry.filename)}"`,
+        )
+        .header("Cache-Control", "no-store")
+        .send(entry.buffer);
+    }
+    const job = zipJobs.get(jobId);
+    if (!job) {
       return reply.code(404).send({ error: "jobId não encontrado ou expirado" });
     }
-    preparedZips.delete(jobId);
+    if (job.status === "erro") {
+      return reply.code(409).send({ error: job.error || "Falha ao preparar o ZIP." });
+    }
+    if (job.status !== "pronto") {
+      return reply.code(409).send({ error: "ZIP ainda em preparo" });
+    }
+    zipJobs.delete(jobId);
+    const stream = createReadStream(job.filePath);
+    stream.on("close", () => discardZipFile(job.filePath));
     return reply
       .header("Content-Type", "application/zip")
       .header(
         "Content-Disposition",
-        `attachment; filename="${safeName(entry.filename)}"`,
+        `attachment; filename="${safeName(job.filename)}"`,
       )
       .header("Cache-Control", "no-store")
-      .send(entry.buffer);
+      .send(stream);
   });
 
 

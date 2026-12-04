@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { mensagemErroInvoke, mensagemErroProxy } from "./proxy-error";
 
 export type WorkerPortalStatus = {
   worker: "up";
@@ -11,10 +12,10 @@ export async function fetchWorkerPortalStatus(): Promise<WorkerPortalStatus> {
   const { data, error } = await supabase.functions.invoke("m2a-proxy", {
     body: { path: "/auth/status", method: "GET" },
   });
-  if (error) throw new Error(error.message || "Falha no m2a-proxy");
+  if (error) throw new Error(await mensagemErroInvoke(error));
   if (!data || typeof data !== "object") throw new Error("Resposta inválida");
   const body = data as Partial<WorkerPortalStatus> & { error?: string };
-  if (body.error) throw new Error(body.error);
+  if (body.error) throw new Error(mensagemErroProxy(body.error));
   if (body.worker !== "up" || (body.portal !== "up" && body.portal !== "down")) {
     throw new Error("Resposta inválida");
   }
